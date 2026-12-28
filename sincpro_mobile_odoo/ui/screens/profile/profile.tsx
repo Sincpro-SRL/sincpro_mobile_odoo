@@ -46,7 +46,16 @@ const LOG_LAYER_ROWS: {
   },
 ];
 
-function ProfileScreenContent() {
+export interface ProfileScreenProps {
+  onSettings?: () => void;
+  onDatabase?: () => void;
+  onBack?: () => void;
+}
+function ProfileScreenContent({
+  onBack,
+  onSettings,
+  onDatabase,
+}: ProfileScreenProps) {
   const theme = useTheme();
   const {
     session,
@@ -56,8 +65,6 @@ function ProfileScreenContent() {
     setLogLayerEnabled,
     resetLogLayers,
     handleLogout,
-    handleSettings,
-    handleDatabase,
     toggleDebugMode,
   } = useProfile();
 
@@ -75,6 +82,7 @@ function ProfileScreenContent() {
       isLoading={authIsLoading}
       item={session}
       name="Perfil"
+      onBack={onBack}
       withContainer={true}
     >
       <FormViewV2.Header
@@ -205,43 +213,47 @@ function ProfileScreenContent() {
         </Display.Card>
 
         {/* "Cuenta" section — settings + optional debug items */}
-        <FormViewV2.Content.Section title="Cuenta">
-          <Display.MenuButton
-            description="Configuración de la aplicación"
-            icon={SettingsIcon}
-            label="Ajustes"
-            onPress={handleSettings}
-            showDivider={debugMode}
-          />
-          {/* Debug mode stays hidden: it opens the event history, where prints can be sent
+        {(onSettings || debugMode) && (
+          <FormViewV2.Content.Section title="Cuenta">
+            {onSettings && (
+              <Display.MenuButton
+                description="Configuración de la aplicación"
+                icon={SettingsIcon}
+                label="Ajustes"
+                onPress={onSettings}
+                showDivider={debugMode}
+              />
+            )}
+            {/* Debug mode stays hidden: it opens the event history, where prints can be sent
               again. It turns on with 6 taps on the profile card; the switch only turns it off. */}
-          {debugMode && (
-            <Display.MenuButton
-              icon={SettingsIcon}
-              label="Modo Debug"
-              rightComponent={
-                <Switch
-                  onValueChange={() => {
-                    void toggleDebugMode();
-                  }}
-                  style={{ transform: [{ scale: 0.85 }] }}
-                  thumbColor={theme.bg.card}
-                  trackColor={{ false: theme.bg.muted, true: theme.accent }}
-                  value={debugMode}
-                />
-              }
-              showDivider
-            />
-          )}
-          {debugMode && (
-            <Display.MenuButton
-              description="Explorar datos locales"
-              icon={BoxIcon}
-              label="Ver base de datos"
-              onPress={handleDatabase}
-            />
-          )}
-        </FormViewV2.Content.Section>
+            {debugMode && (
+              <Display.MenuButton
+                icon={SettingsIcon}
+                label="Modo Debug"
+                rightComponent={
+                  <Switch
+                    onValueChange={() => {
+                      void toggleDebugMode();
+                    }}
+                    style={{ transform: [{ scale: 0.85 }] }}
+                    thumbColor={theme.bg.card}
+                    trackColor={{ false: theme.bg.muted, true: theme.accent }}
+                    value={debugMode}
+                  />
+                }
+                showDivider
+              />
+            )}
+            {debugMode && onDatabase && (
+              <Display.MenuButton
+                description="Explorar datos locales"
+                icon={BoxIcon}
+                label="Ver base de datos"
+                onPress={onDatabase}
+              />
+            )}
+          </FormViewV2.Content.Section>
+        )}
 
         {debugMode ? (
           <FormViewV2.Content.Section title="Loggers">
@@ -292,10 +304,10 @@ function ProfileScreenContent() {
   );
 }
 
-export function ProfileScreen({ mainRoute }: { mainRoute?: string }) {
+export function ProfileScreen(props: ProfileScreenProps) {
   return (
-    <ProfileProvider mainRoute={mainRoute}>
-      <ProfileScreenContent />
+    <ProfileProvider>
+      <ProfileScreenContent {...props} />
     </ProfileProvider>
   );
 }

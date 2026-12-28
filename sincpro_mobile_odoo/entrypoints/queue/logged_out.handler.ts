@@ -1,4 +1,4 @@
-import { OdooLoggedOutEvent } from "@sincpro/mobile-odoo/domain/auth";
+import { OdooLoggedOutEvent } from "@sincpro/mobile-odoo/domain/events";
 import {
   EventHandler,
   odooBoundedContext,

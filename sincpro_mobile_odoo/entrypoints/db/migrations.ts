@@ -43,8 +43,15 @@ async function removePasswordsFromStoredEvents(): Promise<void> {
   `);
 }
 
+/** Legacy rows have no verified server origin. Require sign-in before reusing that profile. */
+async function removeLegacyPassword(): Promise<void> {
+  await DBCursor.execAsync(`UPDATE ${DATABASE_TABLES.AUTH}
+    SET data=json_remove(data,'$.password') WHERE json_valid(data)`);
+}
+
 const MIGRATIONS: IMigration[] = [
   { name: DATABASE_TABLES.AUTH, migrationFn: createAuthTable },
+  { name: "odoo_session_without_password", migrationFn: removeLegacyPassword },
   { name: DATABASE_TABLES.SERVERS, migrationFn: createServerTable },
   {
     name: "odoo_events_without_password",

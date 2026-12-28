@@ -1,8 +1,8 @@
 export {
   type IOdooSessionDTO,
   type IUserProfileDTO,
-  LoginFormValues,
+  type LoginFormValues,
   OdooSession,
   type OdooSessionID,
 } from "./auth";
-export { OdooLoggedInEvent, OdooLoggedOutEvent } from "./events";
+export type { CredentialIdentity, SessionCredentials } from "./credentials";

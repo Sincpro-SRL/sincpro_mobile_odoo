@@ -1,2 +1,1 @@
-export { LoginScreen } from "./login";
-export { LoginProvider, useLogin } from "./login.context";
+export { LoginScreen, type LoginScreenProps } from "./login";

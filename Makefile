@@ -24,13 +24,17 @@ format:
 	@make typecheck
 
 build:
-	@echo "🏗️  Compilando $(PACKAGE) -> dist (tsc + tsc-alias)..."
+	@echo "🏗️  Compilando $(PACKAGE) -> dist (tsc + React Compiler + tsc-alias)..."
 	@rm -rf dist
 	@npx tsc -p tsconfig.build.json
-	@npx tsc-alias -p tsconfig.build.json
+	@node scripts/build-react.mjs
+	@npx tsc-alias -p tsconfig.build.json --resolve-full-paths
+	@printf '%s\n' '{"type":"module"}' > dist/package.json
+	@npx tsc -p tests/package/tsconfig.json
+	@node --test tests/package/*.test.mjs
 	@echo "✓ Build listo en ./dist (JS + .d.ts, alias @ resuelto a relativo)"
 
-test:
+test: $(if $(filter 1 true,$(CI)),build)
 	@node --test tests/*.test.cjs
 
 doctor:

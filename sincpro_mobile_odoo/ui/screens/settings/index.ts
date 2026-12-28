@@ -1,1 +1,1 @@
-export { SettingsScreen } from "./settings";
+export { SettingsScreen, type SettingsScreenProps } from "./settings";

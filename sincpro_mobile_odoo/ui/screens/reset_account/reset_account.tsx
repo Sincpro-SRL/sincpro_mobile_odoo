@@ -1,20 +1,25 @@
 import { ResetAccount } from "@sincpro/mobile-odoo/ui/components/organisms";
-import type { AppBarBackground } from "@sincpro/mobile-ui/Navigation/Navigation.AppBar";
 import AuthFormView from "@sincpro/mobile-ui/views/AuthFormView";
-import type { ImageSourcePropType } from "react-native";
 
+import type { AuthLayout } from "../authLayout";
+export interface ResetAccountScreenProps extends AuthLayout {
+  onRequestReset: (email: string) => Promise<void>;
+}
 export function ResetAccountScreen({
-  logoSource,
-  background,
-}: {
-  logoSource?: ImageSourcePropType;
-  background?: AppBarBackground;
-}) {
+  onRequestReset,
+  ...layout
+}: ResetAccountScreenProps) {
   return (
     <AuthFormView
-      background={background}
-      FormNode={<ResetAccount />}
-      logoSource={logoSource}
+      {...layout}
+      FormNode={
+        <ResetAccount onBack={layout.onBack} onRequestReset={onRequestReset} />
+      }
+      keyboardFormProps={{
+        stickyFooterHeight: 74,
+        ...layout.keyboardFormProps,
+      }}
+      title="Restablecer cuenta"
     />
   );
 }

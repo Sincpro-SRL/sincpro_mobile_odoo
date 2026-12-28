@@ -30,7 +30,7 @@ export interface IOdooSessionDTO {
   uid: number;
   db: string;
   user: string;
-  password: string;
+  server: string;
   profile: IUserProfileDTO;
 }
 
@@ -39,9 +39,10 @@ export class OdooSession extends Entity {
   public static UUID: string = "SESSION";
 
   public readonly uuid: string = OdooSession.UUID;
+  public logoutPending = false;
   public uid: number = 0;
   public user: string = "";
-  public password: string = "";
+  public server: string = "";
   public db: string = "";
   public email: string = "";
   public name: string = "";

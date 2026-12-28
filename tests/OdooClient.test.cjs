@@ -409,3 +409,143 @@ test("queryModel does not silently turn authentication network failures into an 
   assert.equal(fixture.transport.mock.callCount(), 3);
   assert.equal(emitted(fixture, "offline"), 0);
 });
+
+test("cached identities and company context never cross users, databases or servers", async () => {
+  const { client, transport } = setup();
+  client.setUserContext(4, [4], "es");
+  await client.authenticate();
+  client.setUser("second", "changed");
+  assert.equal(client.defaultCompanyId, null);
+  await client.authenticate();
+  assert.equal(transport.mock.callCount(), 2);
+  client.setServer({ server: "https://server.invalid", database: "other" });
+  assert.equal(client.isConfigured, false);
+  client.setUser("second", "changed");
+  await client.authenticate();
+  client.setServer({ server: "next.invalid/", database: "other" });
+  assert.equal(client.urlOdoo, "https://next.invalid/jsonrpc");
+  assert.equal(client.isConfigured, false);
+  await assert.rejects(client.authenticate(), /not configured/);
+});
+
+test("a server change during connectivity checking stops the old login before IO", async () => {
+  const { client, transport } = setup();
+  const pending = client.authenticate();
+  client.setServer({ server: "elsewhere.invalid", database: "test" });
+  await assert.rejects(pending);
+  assert.equal(transport.mock.callCount(), 0);
+});
+
+test("late authentication cannot restore credentials after logout", async () => {
+  const { client, transport } = setup();
+  const started = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  transport.mock.mockImplementationOnce(() => {
+    started.resolve();
+    return reply.promise;
+  });
+  const pending = client.authenticate();
+  await started.promise;
+  client.cleanCredentials();
+  reply.resolve({ data: { result: 71 } });
+  await assert.rejects(pending);
+  await assert.rejects(client.authenticate(), /not configured/);
+});
+
+test("a rejected search expires the session for the next call", async () => {
+  const { client, transport } = setup();
+  await client.authenticate();
+  transport.mock.mockImplementationOnce(async () => ({
+    data: { error: { code: 100, message: "Expired" } },
+  }));
+  await assert.rejects(client.queryModel("res.partner"));
+  await client.authenticate();
+  assert.equal(transport.mock.callCount(), 3);
+});
+test("only positive integer user IDs can establish a session", async () => {
+  const { client, transport } = setup();
+  for (const result of [false, true, -1, 1.5, "4", {}]) {
+    transport.mock.mockImplementationOnce(async () => ({ data: { result } }));
+    await assert.rejects(client.authenticate());
+  }
+  assert.equal(await client.authenticate(), 42);
+});
+for (const request of [methods.http, methods.server]) {
+  test(
+    request.name + " drops responses from the previous account",
+    async () => {
+      const { client, transport } = setup();
+      transport.mock.mockImplementationOnce(async () => {
+        client.cleanCredentials();
+        return { status: 200, data: "old" };
+      });
+      await assert.rejects(request(client));
+    },
+  );
+}
+
+test("malformed searches cannot be used as record sets", async () => {
+  const { client, transport } = setup();
+  await client.authenticate();
+  for (const result of [
+    null,
+    {},
+    { length: -1, records: [] },
+    { length: 0, records: false },
+  ]) {
+    transport.mock.mockImplementationOnce(async () => ({ data: { result } }));
+    await assert.rejects(client.queryModel("res.users"));
+  }
+});
+
+test("a restored login cannot continue as another Odoo user after reconnecting", async () => {
+  const { client, transport } = setup();
+  client.setUser("ana", "private-value", 7);
+  assert.doesNotMatch(JSON.stringify(client), /private-value/);
+  await assert.rejects(client.callModel("stock.picking", "write", [[5], {}]));
+  assert.equal(transport.mock.callCount(), 1);
+  assert.equal(client.isConfigured, false);
+});
+
+test("cancel during login prevents a subsequent model write", async () => {
+  const { client, transport } = setup();
+  const controller = new AbortController();
+  transport.mock.mockImplementationOnce(async () => {
+    controller.abort();
+    return { data: { result: 7 } };
+  });
+  await assert.rejects(
+    client.callModel(
+      "stock.picking",
+      "write",
+      [[7], {}],
+      {},
+      {},
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(transport.mock.callCount(), 1);
+});
+
+test("cancel during the final connectivity check prevents dispatch of an authenticated write", async () => {
+  const { client, transport, getStatus } = setup();
+  await client.authenticate();
+  const controller = new AbortController();
+  getStatus.mock.mockImplementationOnce(async () => {
+    controller.abort();
+    return online;
+  });
+  await assert.rejects(
+    client.callModel(
+      "stock.picking",
+      "write",
+      [[7], {}],
+      {},
+      {},
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(transport.mock.callCount(), 1);
+});

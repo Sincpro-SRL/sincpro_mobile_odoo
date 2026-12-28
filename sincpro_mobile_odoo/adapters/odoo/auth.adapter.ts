@@ -1,8 +1,11 @@
-import { getOdooClient } from "@sincpro/mobile-odoo/infrastructure/OdooClient";
+import type { OdooClient } from "@sincpro/mobile-odoo/infrastructure/OdooClient";
 
 class AuthAdapterImpl {
-  async login(user: string, pass: string): Promise<number> {
-    const client = getOdooClient();
+  async login(
+    user: string,
+    pass: string,
+    client: Pick<OdooClient, "setUser" | "authenticate">,
+  ): Promise<number> {
     client.setUser(user, pass);
     return await client.authenticate();
   }

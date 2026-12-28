@@ -2,6 +2,7 @@ const { defineConfig } = require("eslint/config");
 const expoConfig = require("eslint-config-expo/flat");
 const eslintPluginPrettierRecommended = require("eslint-plugin-prettier/recommended");
 const simpleImportSort = require("eslint-plugin-simple-import-sort");
+const hooks = require("eslint-plugin-react-hooks");
 const reactPlugin = require("eslint-plugin-react");
 
 module.exports = defineConfig([
@@ -25,7 +26,7 @@ module.exports = defineConfig([
       "simple-import-sort/imports": "error",
       "simple-import-sort/exports": "error",
       "react/jsx-sort-props": ["warn", { ignoreCase: true }],
-      "react-hooks/exhaustive-deps": "off",
+      ...hooks.configs.recommended.rules,
     },
   },
 ]);

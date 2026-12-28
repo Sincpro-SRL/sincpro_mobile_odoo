@@ -1,5 +1,6 @@
-import { IUserProfileDTO } from "@sincpro/mobile-odoo/domain/auth/auth";
-import { getOdooClient } from "@sincpro/mobile-odoo/infrastructure/OdooClient";
+import { DomainBackendError } from "@sincpro/mobile/exceptions";
+import type { IUserProfileDTO } from "@sincpro/mobile-odoo/domain/auth/auth";
+import type { OdooClient } from "@sincpro/mobile-odoo/infrastructure/OdooClient";
 
 interface IResPartner {
   id: number;
@@ -21,7 +22,11 @@ interface IResUser {
   name: string;
   login: string;
   tz: string;
-  company_id: [number, string] | false;
+  company_id:
+    | number
+    | [number, string]
+    | { id: number; display_name?: string }
+    | false;
   company_ids: number[];
   partner_id: IResPartner;
 }
@@ -61,20 +66,40 @@ const USER_SPEC_QUERY = {
   },
 };
 
+function companyReference(value: IResUser["company_id"]): [number, string] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "number") return [value, ""];
+  if (value && typeof value === "object")
+    return [value.id, value.display_name ?? ""];
+  throw new DomainBackendError("El usuario no tiene una empresa activa.");
+}
+
 class UserAdapterImpl {
-  async getProfile(uid: number): Promise<IUserProfileDTO> {
-    const odooClient = getOdooClient();
+  async getProfile(
+    uid: number,
+    odooClient: Pick<OdooClient, "queryModel">,
+  ): Promise<IUserProfileDTO> {
     const result = await odooClient.queryModel<IResUser>(
       "res.users",
       [["id", "=", uid]],
       USER_SPEC_QUERY,
     );
 
-    if (result.length === 0) {
-      throw new Error(`User with id ${uid} not found`);
-    }
-
     const user = result.records[0];
+    if (result.records.length !== 1 || user?.id !== uid)
+      throw new DomainBackendError(
+        "El perfil recibido no corresponde al usuario autenticado.",
+      );
+    const company = companyReference(user.company_id);
+    if (
+      !Array.isArray(user.company_ids) ||
+      !user.company_ids.every((id) => Number.isSafeInteger(id) && id > 0) ||
+      !user.company_ids.includes(company[0]) ||
+      typeof company[1] !== "string"
+    )
+      throw new DomainBackendError(
+        "La empresa activa no pertenece al usuario.",
+      );
     const partner = user.partner_id;
 
     const parseStringField = (value: boolean | string): string | null =>
@@ -82,12 +107,10 @@ class UserAdapterImpl {
 
     return {
       id: user.id,
-      name: partner?.name || "",
+      name: partner?.name || user.name || "",
       email: user.login || "",
-      company_id: Array.isArray(user.company_id)
-        ? [user.company_id[0], user.company_id[1]]
-        : [0, ""],
-      company_ids: user.company_ids || [],
+      company_id: company,
+      company_ids: user.company_ids,
       tz: user.tz || "",
       phone: parseStringField(partner?.phone),
       mobile: parseStringField(partner?.mobile),
