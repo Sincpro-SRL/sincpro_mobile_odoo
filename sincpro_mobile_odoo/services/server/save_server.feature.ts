@@ -2,6 +2,7 @@ import { Command } from "@sincpro/client-framework";
 import { DomainUserError } from "@sincpro/mobile/exceptions";
 import { OdooSession } from "@sincpro/mobile-odoo/domain/auth";
 import {
+  configuredServer,
   type IServer,
   normalizeServer,
 } from "@sincpro/mobile-odoo/domain/server";
@@ -20,11 +21,17 @@ export class CommandSaveServer extends Command<void> {
 @odooBoundedContext.feature(CommandSaveServer)
 export class SaveServer extends Feature<CommandSaveServer, void> {
   async execute(command: CommandSaveServer): Promise<void> {
-    if (await this.sessions.findById(OdooSession.UUID))
+    const server = normalizeServer(command.server);
+    const session = await this.sessions.findById(OdooSession.UUID);
+    if (
+      session &&
+      (configuredServer(await this.servers.find()) ||
+        session.db !== server.database ||
+        (session.server && session.server !== server.server))
+    )
       throw new DomainUserError(
         "Cierra la sesión antes de cambiar de servidor.",
       );
-    const server = normalizeServer(command.server);
     await this.servers.update(server);
     this.odoo.setServer(server);
     this.span.set({ "odoo.database": command.server.database });

@@ -128,6 +128,7 @@ test("signing out ends the app's session, keeps the server and tells the app", a
   await odoo.odooBoundedContext.execute(new CommandLogout());
   assert.deepEqual(odoo.calls, [
     "cleanCredentials",
+    "save",
     "clearSecret",
     "unauthenticated",
   ]);
@@ -387,7 +388,7 @@ test("logout still stops the app session if deleting the device secret fails", a
     odoo.odooBoundedContext.execute(new CommandLogout()),
     /secure store unavailable/,
   );
-  assert.deepEqual(odoo.calls, ["cleanCredentials", "unauthenticated"]);
+  assert.deepEqual(odoo.calls, ["cleanCredentials", "save", "unauthenticated"]);
   assert.equal(odoo.published.length, 0);
 });
 
@@ -399,4 +400,112 @@ test("a repeated logout without an Odoo profile never resets the host or emits a
   await odoo.odooBoundedContext.execute(new CommandLogout());
   assert.deepEqual(odoo.calls, ["cleanCredentials", "clearSecret"]);
   assert.equal(odoo.published.length, 0);
+});
+
+test("a malformed legacy server is repairable without unlocking the account or deleting pending work", async () => {
+  const odoo = odooWith({
+    keptSession: { uid: 7, db: "db", user: "ana@example.com" },
+  });
+  odoo.dependencies.servers.find = async () => ({
+    server: "ftp://legacy.invalid",
+    database: "db",
+  });
+  odoo.dependencies.odoo.clearServer = () => odoo.calls.push("clearServer");
+  const { CommandServerParams } = odoo.load(
+    "sincpro_mobile_odoo/services/server/server_params.feature.ts",
+  );
+  const { CommandRestoreSession } = odoo.load(
+    "sincpro_mobile_odoo/services/session/restore_session.feature.ts",
+  );
+  const { CommandSaveServer } = odoo.load(
+    "sincpro_mobile_odoo/services/server/save_server.feature.ts",
+  );
+  const run = (command) => odoo.odooBoundedContext.execute(command);
+  assert.equal(await run(new CommandServerParams()), null);
+  assert.equal(await run(new CommandRestoreSession()), null);
+  await assert.rejects(
+    run(
+      new CommandSaveServer({ server: "example.invalid", database: "other" }),
+    ),
+  );
+  await run(
+    new CommandSaveServer({ server: "example.invalid", database: "db" }),
+  );
+  assert.deepEqual(odoo.calls, ["clearServer", "updateServer", "setServer"]);
+});
+
+test("server repair cannot replace a known origin or bypass a storage failure", async () => {
+  const odoo = odooWith({
+    keptSession: { uid: 7, db: "db", server: "https://original.invalid" },
+  });
+  const { CommandSaveServer } = odoo.load(
+    "sincpro_mobile_odoo/services/server/save_server.feature.ts",
+  );
+  const run = (server) =>
+    odoo.odooBoundedContext.execute(
+      new CommandSaveServer({ server, database: "db" }),
+    );
+  odoo.dependencies.servers.find = async () => null;
+  await assert.rejects(run("other.invalid"));
+  odoo.dependencies.servers.find = async () => {
+    throw Error("disk unavailable");
+  };
+  await assert.rejects(run("original.invalid"), /disk unavailable/);
+  assert.deepEqual(odoo.calls, []);
+});
+
+test("an interrupted logout survives a restart even when both cleanup steps fail", async () => {
+  const profile = {
+    uid: 7,
+    user: "ana@example.com",
+    db: "db",
+    server: "https://odoo.example.com",
+  };
+  const odoo = odooWith({ keptSession: profile });
+  let persisted = JSON.stringify(profile);
+  odoo.dependencies.sessions.save = async (session) => {
+    persisted = JSON.stringify(session);
+  };
+  odoo.dependencies.credentials.clear = async () => {
+    throw Error("keychain");
+  };
+  odoo.dependencies.appSession.unauthenticateSession = async () => {
+    throw Error("shutdown");
+  };
+  const { CommandLogout } = odoo.load(
+    "sincpro_mobile_odoo/services/session/logout.feature.ts",
+  );
+  await assert.rejects(
+    odoo.odooBoundedContext.execute(new CommandLogout()),
+    (error) =>
+      error instanceof AggregateError &&
+      error.errors.map((e) => e.message).join(",") === "keychain,shutdown",
+  );
+  const restart = odooWith({ keptSession: JSON.parse(persisted) });
+  const { CommandRestoreSession } = restart.load(
+    "sincpro_mobile_odoo/services/session/restore_session.feature.ts",
+  );
+  await assert.rejects(
+    restart.odooBoundedContext.execute(new CommandRestoreSession()),
+    /cierre de sesión/,
+  );
+  assert.ok(!restart.calls.includes("restored"));
+  assert.ok(!restart.calls.includes("setUser"));
+});
+
+test("a legacy profile without a verified origin cannot be claimed by a different login with the same numeric id", async () => {
+  const odoo = odooWith({
+    keptSession: { uid: 7, db: "db", user: "original@example.com" },
+  });
+  const { CommandLogin } = odoo.load(
+    "sincpro_mobile_odoo/services/session/login.feature.ts",
+  );
+  await assert.rejects(
+    odoo.odooBoundedContext.execute(
+      new CommandLogin("ana@example.com", "s3cret"),
+    ),
+    /cuenta/,
+  );
+  assert.ok(!odoo.calls.includes("storeSecret"));
+  assert.ok(!odoo.calls.includes("authenticated"));
 });

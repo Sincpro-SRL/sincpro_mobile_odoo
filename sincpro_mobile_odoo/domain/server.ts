@@ -29,3 +29,14 @@ export function normalizeServer(input: IServer): IServer {
     );
   return { server: url.href.replace(/\/+$/, ""), database };
 }
+
+/** Older versions accepted invalid settings. Let the host offer configuration again. */
+export function configuredServer(saved: IServer | null): IServer | null {
+  if (!saved) return null;
+  try {
+    return normalizeServer(saved);
+  } catch (error) {
+    if (error instanceof DomainValidationError) return null;
+    throw error;
+  }
+}

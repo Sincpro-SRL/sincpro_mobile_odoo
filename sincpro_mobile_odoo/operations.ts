@@ -17,6 +17,7 @@ export interface OdooModelClient {
     args: unknown[],
     kwargs: object,
     context: object,
+    signal?: AbortSignal,
   ): Promise<unknown>;
 }
 
@@ -56,6 +57,7 @@ export function odooOperation<Input, Output>(
       args,
       kwargs,
       context,
+      options.signal,
     );
   });
   return {

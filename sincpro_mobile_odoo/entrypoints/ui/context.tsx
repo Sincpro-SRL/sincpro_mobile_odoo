@@ -1,4 +1,5 @@
 import type { OdooSession } from "@sincpro/mobile-odoo/domain/auth";
+import { LogoutPendingError } from "@sincpro/mobile-odoo/domain/auth/credentials";
 import {
   type IServer,
   normalizeServer,
@@ -57,6 +58,7 @@ function createSessionController() {
   };
   let started = false;
   let busy = false;
+  let logoutPending = false;
   function update(patch: Partial<SessionState>) {
     state = { ...state, ...patch };
     for (const notify of listeners) notify();
@@ -70,11 +72,18 @@ function createSessionController() {
       const serverParams = await odooBoundedContext.execute(
         new CommandServerParams(),
       );
+      if (logoutPending) {
+        await odooBoundedContext.execute(new CommandLogout());
+        logoutPending = false;
+        update({ serverParams, session: null, restoration: "ready" });
+        return;
+      }
       const session = await odooBoundedContext.execute(
         new CommandRestoreSession(),
       );
       update({ serverParams, session, restoration: "ready" });
     } catch (error) {
+      if (error instanceof LogoutPendingError) logoutPending = true;
       update({ restoration: "failed", authError: messageOf(error) });
     } finally {
       busy = false;
@@ -93,9 +102,10 @@ function createSessionController() {
       update({ session });
       return true;
     } catch (error) {
+      logoutPending = transition === "logout";
       update({
         authError: messageOf(error),
-        ...(transition === "logout"
+        ...(logoutPending
           ? { session: null, restoration: "failed" as const }
           : {}),
       });

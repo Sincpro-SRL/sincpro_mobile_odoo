@@ -5,6 +5,7 @@ const { createRoot } = require("test-renderer");
 const { createSourceLoader } = require("./load-source.cjs");
 const { act } = React;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+class LogoutPendingError extends Error {}
 async function mount(t, handle) {
   const calls = [];
   const commandNames = [
@@ -24,6 +25,7 @@ async function mount(t, handle) {
     ]),
   );
   const load = createSourceLoader({
+    "@sincpro/mobile-odoo/domain/auth/credentials": { LogoutPendingError },
     "@sincpro/mobile-odoo/services": {
       ...commands,
       odooBoundedContext: {
@@ -168,4 +170,35 @@ test("a standalone profile asks before discarding offline work without an extra 
   accept = true;
   await profile.handleLogout();
   assert.equal(calls, 1);
+});
+
+test("retry after a failed logout finishes logout instead of restoring the previous account", async (t) => {
+  let attempts = 0;
+  const fixture = await mount(t, async (name) => {
+    if (name === "CommandLogout" && ++attempts === 1) throw Error("locked");
+    if (name === "CommandRestoreSession") return { uid: 7 };
+  });
+  await act(async () => {
+    assert.equal(await fixture.state.logout(), false);
+  });
+  await act(async () => fixture.state.retryRestore());
+  assert.equal(attempts, 2);
+  assert.equal(fixture.state.session, null);
+  assert.equal(fixture.state.restoration, "ready");
+  assert.equal(
+    fixture.calls.filter((name) => name === "CommandRestoreSession").length,
+    1,
+  );
+});
+
+test("startup retry finishes a logout interrupted by a previous process", async (t) => {
+  const fixture = await mount(t, async (name) => {
+    if (name === "CommandRestoreSession") throw new LogoutPendingError();
+  });
+  assert.equal(fixture.state.restoration, "failed");
+  await act(async () => fixture.state.retryRestore());
+  assert.equal(fixture.state.restoration, "ready");
+  assert.equal(fixture.state.session, null);
+  assert.equal(fixture.state.serverParams.database, "db");
+  assert.equal(fixture.calls.at(-1), "CommandLogout");
 });

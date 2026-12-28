@@ -79,6 +79,7 @@ test("Mobile 4 composes offline reads and a single mapped Odoo command with a st
       [[3]],
       { request_id: "gesture-1" },
       {},
+      undefined,
     ],
   ]);
   assert.equal(changes.length, 1);
@@ -95,4 +96,12 @@ test("no IO on cancellation, unknown outcome after an invalid write response", a
     (error) => failureOf(error).kind === "unknown_outcome",
   );
   assert.equal(calls.length, 1);
+});
+
+test("the adapter forwards cancellation separately from the RPC arguments", async () => {
+  const { client, calls } = setup(true);
+  const controller = new AbortController();
+  await client.confirm({ id: 3 }, { signal: controller.signal });
+  assert.equal(calls[0][5], controller.signal);
+  assert.deepEqual(calls[0][4], {});
 });

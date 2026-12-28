@@ -5,6 +5,7 @@ import {
   type IUserProfileDTO,
   OdooSession,
 } from "@sincpro/mobile-odoo/domain/auth";
+import { LogoutPendingError } from "@sincpro/mobile-odoo/domain/auth/credentials";
 import { OdooLoggedInEvent } from "@sincpro/mobile-odoo/domain/events";
 import { normalizeServer } from "@sincpro/mobile-odoo/domain/server";
 import {
@@ -29,6 +30,12 @@ export class CommandLogin extends Command<OdooSession> {
 @odooBoundedContext.feature(CommandLogin)
 export class Login extends Feature<CommandLogin, OdooSession> {
   async execute(command: CommandLogin): Promise<OdooSession> {
+    const previous = await this.sessions.findById(OdooSession.UUID);
+    if (previous?.logoutPending) throw new LogoutPendingError();
+    if (previous && !previous.server && previous.user !== command.user)
+      throw new DomainValidationError(
+        "Vuelve a ingresar con la cuenta original de este dispositivo.",
+      );
     const saved = await this.servers.find();
     if (!saved)
       throw new DomainValidationError(
@@ -42,7 +49,6 @@ export class Login extends Feature<CommandLogin, OdooSession> {
         command.password,
         this.odoo,
       );
-      const previous = await this.sessions.findById(OdooSession.UUID);
       if (
         previous &&
         (previous.uid !== uid ||

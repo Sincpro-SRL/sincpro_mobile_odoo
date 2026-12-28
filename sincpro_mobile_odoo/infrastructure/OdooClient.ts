@@ -417,7 +417,12 @@ export class OdooClient {
     });
   }
 
-  private async jsonRpc<T>(method: string, params: JsonRpcParams): Promise<T> {
+  private async jsonRpc<T>(
+    method: string,
+    params: JsonRpcParams,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    signal?.throwIfAborted();
     const identity = this.identity;
     await this.checkConnectivity();
     this.requireIdentity(identity);
@@ -431,6 +436,8 @@ export class OdooClient {
 
     const axiosInstance = this.createFreshAxiosInstance();
     const data = await odooCircuit.call(async () => {
+      this.requireIdentity(identity);
+      signal?.throwIfAborted();
       try {
         return (await axiosInstance.post<JsonRpcResponse<T>>("", payload)).data;
       } catch (error: unknown) {
@@ -517,14 +524,19 @@ export class OdooClient {
     service: RpcSignature<NoInfer<MethodName>>["service"],
     method: MethodName,
     args: RpcSignature<NoInfer<MethodName>>["args"],
+    signal?: AbortSignal,
   ): Promise<RpcSignature<MethodName>["result"]> {
     // Never the arguments nor the result: `login` and `execute_kw` carry the password.
     loggerAdapter.debug("Calling Odoo", { service, method });
-    return this.jsonRpc<RpcSignature<MethodName>["result"]>("call", {
-      service,
-      method,
-      args,
-    });
+    return this.jsonRpc<RpcSignature<MethodName>["result"]>(
+      "call",
+      {
+        service,
+        method,
+        args,
+      },
+      signal,
+    );
   }
 
   /**
@@ -549,7 +561,8 @@ export class OdooClient {
     this.sessionExpiresAt = 0;
   }
 
-  async authenticate(): Promise<number> {
+  async authenticate(signal?: AbortSignal): Promise<number> {
+    signal?.throwIfAborted();
     const identity = this.identity;
     // Return cached uid if session is still valid
     if (this.isSessionValid()) {
@@ -576,11 +589,12 @@ export class OdooClient {
     }
 
     try {
-      const uid = await this.call("common", "login", [
-        this.db!,
-        this.user!,
-        this.#password!,
-      ]);
+      const uid = await this.call(
+        "common",
+        "login",
+        [this.db!, this.user!, this.#password!],
+        signal,
+      );
 
       this.requireIdentity(identity);
       if (typeof uid !== "number" || !Number.isSafeInteger(uid) || uid <= 0) {
@@ -624,25 +638,32 @@ export class OdooClient {
     args: unknown[] = [],
     kwargs: object = {},
     context: IOdooContext | object = {},
+    signal?: AbortSignal,
   ): Promise<T> {
     const identity = this.identity;
     try {
-      const uid = await this.authenticate();
+      const uid = await this.authenticate(signal);
       this.requireIdentity(identity);
+      signal?.throwIfAborted();
       const odooContext = {
         ...this.context,
         ...context,
       };
 
-      const result = await this.call("object", "execute_kw", [
-        this.db!,
-        uid,
-        this.#password!,
-        model,
-        method,
-        args,
-        { ...kwargs, context: odooContext },
-      ]);
+      const result = await this.call(
+        "object",
+        "execute_kw",
+        [
+          this.db!,
+          uid,
+          this.#password!,
+          model,
+          method,
+          args,
+          { ...kwargs, context: odooContext },
+        ],
+        signal,
+      );
 
       return result as T;
     } catch (error: unknown) {

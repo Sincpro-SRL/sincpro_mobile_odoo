@@ -20,12 +20,37 @@ export class Logout extends Feature<CommandLogout, void> {
   async execute(): Promise<void> {
     this.odoo.cleanCredentials();
     const session = await this.sessions.findById(OdooSession.UUID);
+    if (!session) {
+      await this.credentials.clear();
+      return;
+    }
+    // Persist the confirmed intent before touching either store. A restart must
+    // never reopen the profile if both cleanup operations were interrupted.
+    const failures: unknown[] = [];
+    if (!session.logoutPending) {
+      session.logoutPending = true;
+      try {
+        await this.sessions.save(session);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
     try {
       await this.credentials.clear();
-    } finally {
-      if (session) await this.appSession.unauthenticateSession();
+    } catch (error) {
+      failures.push(error);
     }
-    if (!session) return;
+    try {
+      await this.appSession.unauthenticateSession();
+    } catch (error) {
+      failures.push(error);
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1)
+      throw new AggregateError(
+        failures,
+        "No se pudo completar el cierre de sesión.",
+      );
     const { uid } = session;
     await this.publisher.publish(newEvent(OdooLoggedOutEvent, { uid }));
     this.logger.info("Signed out of Odoo", { uid });

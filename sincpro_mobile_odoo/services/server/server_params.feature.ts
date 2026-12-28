@@ -1,5 +1,8 @@
 import { Command } from "@sincpro/client-framework";
-import type { IServer } from "@sincpro/mobile-odoo/domain/server";
+import {
+  configuredServer,
+  type IServer,
+} from "@sincpro/mobile-odoo/domain/server";
 import {
   Feature,
   odooBoundedContext,
@@ -11,7 +14,7 @@ export class CommandServerParams extends Command<IServer | null> {}
 @odooBoundedContext.feature(CommandServerParams)
 export class ServerParams extends Feature<CommandServerParams, IServer | null> {
   async execute(): Promise<IServer | null> {
-    const server = await this.servers.find();
+    const server = configuredServer(await this.servers.find());
     this.span.set({ "odoo.server_kept": server !== null });
     return server;
   }

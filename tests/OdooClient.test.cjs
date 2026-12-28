@@ -506,3 +506,46 @@ test("a restored login cannot continue as another Odoo user after reconnecting",
   assert.equal(transport.mock.callCount(), 1);
   assert.equal(client.isConfigured, false);
 });
+
+test("cancel during login prevents a subsequent model write", async () => {
+  const { client, transport } = setup();
+  const controller = new AbortController();
+  transport.mock.mockImplementationOnce(async () => {
+    controller.abort();
+    return { data: { result: 7 } };
+  });
+  await assert.rejects(
+    client.callModel(
+      "stock.picking",
+      "write",
+      [[7], {}],
+      {},
+      {},
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(transport.mock.callCount(), 1);
+});
+
+test("cancel during the final connectivity check prevents dispatch of an authenticated write", async () => {
+  const { client, transport, getStatus } = setup();
+  await client.authenticate();
+  const controller = new AbortController();
+  getStatus.mock.mockImplementationOnce(async () => {
+    controller.abort();
+    return online;
+  });
+  await assert.rejects(
+    client.callModel(
+      "stock.picking",
+      "write",
+      [[7], {}],
+      {},
+      {},
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(transport.mock.callCount(), 1);
+});

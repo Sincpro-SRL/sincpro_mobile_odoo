@@ -1,6 +1,7 @@
 import { Command } from "@sincpro/client-framework";
 import { OdooSession } from "@sincpro/mobile-odoo/domain/auth";
-import { normalizeServer } from "@sincpro/mobile-odoo/domain/server";
+import { LogoutPendingError } from "@sincpro/mobile-odoo/domain/auth/credentials";
+import { configuredServer } from "@sincpro/mobile-odoo/domain/server";
 import {
   Feature,
   odooBoundedContext,
@@ -15,15 +16,18 @@ export class RestoreSession extends Feature<
   OdooSession | null
 > {
   async execute(): Promise<OdooSession | null> {
-    const saved = await this.servers.find();
-    if (!saved) {
+    const session = await this.sessions.findById(OdooSession.UUID);
+    if (session?.logoutPending) {
+      this.odoo.cleanCredentials();
+      throw new LogoutPendingError();
+    }
+    const server = configuredServer(await this.servers.find());
+    if (!server) {
       this.odoo.clearServer();
       return null;
     }
-    const server = normalizeServer(saved);
     this.odoo.setServer(server);
     this.odoo.cleanCredentials();
-    const session = await this.sessions.findById(OdooSession.UUID);
     if (
       !session ||
       session.server !== server.server ||

@@ -100,13 +100,20 @@ export function ServerRoute() {
 Podés usar solo `useOdoo()` y tus propios formularios. `login(user, password)` y
 `logout()` resuelven un booleano. Consultá `authError` ante fallos.
 `setServerParams({server, database})` y `deleteServerParams()` rechazan si el
-perfil local sigue vinculado. Un dominio sin esquema usa HTTPS.
+perfil local sigue vinculado. Si una dirección antigua es inválida o falta, el
+proveedor expone `serverParams: null` y deja reparar la configuración desde el
+acceso. Conservá la base de datos y el servidor original cuando el perfil lo
+identifica. Un dominio sin esquema usa HTTPS.
 
 **Antes de cerrar sesión, sincronizá los cambios pendientes.** El cierre explícito
 reinicia los datos locales de Mobile, incluida la cola, y conserva el servidor.
 Si falta la credencial, volvé a ingresar con la misma cuenta. Si necesitás cambiar
 de cuenta sin recuperar el acceso, ofrecé un cierre explícito con confirmación
 del borrado. Nunca lo ejecutes automáticamente ante un fallo de restauración.
+
+Un cierre confirmado deja una marca en el perfil antes de limpiar las credenciales
+y detener Mobile. Si se interrumpe, `retryRestore()` completa el cierre pendiente.
+La cuenta permanece bloqueada aun si la app se reinicia con la marca guardada.
 
 ## Combinar operaciones locales y Odoo
 
@@ -149,7 +156,11 @@ con `callModel` y un cuarto argumento opcional `ChangeFeed`. Una implementación
 sin interfaz puede importar `@sincpro/mobile-odoo/operations` directamente.
 
 En escrituras, mapeá `options.idempotencyKey` solo si el método remoto la
-reconoce. Una señal abortada antes del envío evita la llamada. Si la escritura
+reconoce. El cliente comprueba la cancelación antes de despachar la operación,
+incluso si la señal llega mientras espera la autenticación o la red. Si inyectás
+un cliente propio, verificá el sexto argumento de `callModel` (`signal?: AbortSignal`)
+antes del envío. La cancelación posterior al despacho no revierte la operación.
+Si la escritura
 llegó al servidor y el resultado es inválido, tratá `unknown_outcome` como
 un resultado por reconciliar antes de reintentar. Hay un
 [ejemplo ejecutable con lectura local y confirmación remota](tests/package/operations.test.mjs).
