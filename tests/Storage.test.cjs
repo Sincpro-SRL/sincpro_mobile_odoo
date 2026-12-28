@@ -74,3 +74,19 @@ test("the native credential is bound to the original server, database, uid and a
   await sessionCredentials.clear();
   assert.equal(await sessionCredentials.read(identity), null);
 });
+
+test("a malformed device credential does not trap startup or expose its contents", async () => {
+  const load = createSourceLoader({
+    "expo-secure-store": { getItemAsync: async () => "damaged-private-data" },
+  });
+  const { sessionCredentials } = load(
+    "sincpro_mobile_odoo/adapters/session_credentials.ts",
+  );
+  const identity = {
+    server: "https://example.invalid",
+    db: "db",
+    uid: 7,
+    user: "ana",
+  };
+  assert.equal(await sessionCredentials.read(identity), null);
+});

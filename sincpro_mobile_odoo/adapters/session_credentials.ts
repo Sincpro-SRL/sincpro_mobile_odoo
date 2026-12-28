@@ -16,7 +16,13 @@ export const sessionCredentials: SessionCredentials = {
   async read({ server, db, uid, user }) {
     const raw = await SecureStore.getItemAsync(key);
     if (!raw) return null;
-    const stored: unknown = JSON.parse(raw);
+    let stored: unknown;
+    try {
+      stored = JSON.parse(raw);
+    } catch {
+      // A JSON parser error may include part of the stored secret.
+      return null;
+    }
     if (
       !stored ||
       typeof stored !== "object" ||

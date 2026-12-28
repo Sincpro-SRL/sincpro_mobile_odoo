@@ -18,12 +18,15 @@ export class CommandLogout extends Command<void> {}
 @odooBoundedContext.feature(CommandLogout)
 export class Logout extends Feature<CommandLogout, void> {
   async execute(): Promise<void> {
-    const session = await this.sessions.findById(OdooSession.UUID);
-
     this.odoo.cleanCredentials();
-    await this.credentials.clear();
-    await this.appSession.unauthenticateSession();
-    const uid = session?.uid ?? 0;
+    const session = await this.sessions.findById(OdooSession.UUID);
+    try {
+      await this.credentials.clear();
+    } finally {
+      if (session) await this.appSession.unauthenticateSession();
+    }
+    if (!session) return;
+    const { uid } = session;
     await this.publisher.publish(newEvent(OdooLoggedOutEvent, { uid }));
     this.logger.info("Signed out of Odoo", { uid });
   }

@@ -374,3 +374,29 @@ test("restoration binds the cached uid to the next online authentication", async
   await odoo.odooBoundedContext.execute(new CommandRestoreSession());
   assert.deepEqual(restored, ["ana", "test-secret", 7]);
 });
+
+test("logout still stops the app session if deleting the device secret fails", async () => {
+  const odoo = odooWith({ keptSession: { uid: 7 } });
+  const { CommandLogout } = odoo.load(
+    "sincpro_mobile_odoo/services/session/logout.feature.ts",
+  );
+  odoo.dependencies.credentials.clear = async () => {
+    throw new Error("secure store unavailable");
+  };
+  await assert.rejects(
+    odoo.odooBoundedContext.execute(new CommandLogout()),
+    /secure store unavailable/,
+  );
+  assert.deepEqual(odoo.calls, ["cleanCredentials", "unauthenticated"]);
+  assert.equal(odoo.published.length, 0);
+});
+
+test("a repeated logout without an Odoo profile never resets the host or emits a fictitious user", async () => {
+  const odoo = odooWith();
+  const { CommandLogout } = odoo.load(
+    "sincpro_mobile_odoo/services/session/logout.feature.ts",
+  );
+  await odoo.odooBoundedContext.execute(new CommandLogout());
+  assert.deepEqual(odoo.calls, ["cleanCredentials", "clearSecret"]);
+  assert.equal(odoo.published.length, 0);
+});
