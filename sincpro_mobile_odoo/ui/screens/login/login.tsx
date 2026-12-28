@@ -1,53 +1,39 @@
+import { useOdoo } from "@sincpro/mobile-odoo/entrypoints/ui/context";
 import { LoginForm } from "@sincpro/mobile-odoo/ui/components/organisms";
-import type { AppBarBackground } from "@sincpro/mobile-ui/Navigation/Navigation.AppBar";
 import AuthFormView from "@sincpro/mobile-ui/views/AuthFormView";
-import type { ImageSourcePropType } from "react-native";
 
-import { LoginProvider, useLogin } from "./login.context";
+import type { AuthLayout } from "../authLayout";
 
-function LoginScreenContent({
-  logoSource,
-  background,
-}: {
-  logoSource?: ImageSourcePropType;
-  background?: AppBarBackground;
-}) {
-  const {
-    authIsLoading,
-    errorMessage,
-    handleLogin,
-    handleGoToResetPassword,
-    handleGoToConfigureServer,
-    isServerConfigured,
-  } = useLogin();
-
-  return (
-    <AuthFormView
-      background={background}
-      description="Agrega tu acceso de usuario."
-      FormNode={
-        <LoginForm
-          configureServer={handleGoToConfigureServer}
-          disabled={!isServerConfigured}
-          error={errorMessage}
-          isLoading={authIsLoading}
-          onLogin={handleLogin}
-          onResetAccount={handleGoToResetPassword}
-        />
-      }
-      logoSource={logoSource}
-      title="Ingresa a tu cuenta"
-    />
-  );
+export interface LoginScreenProps extends AuthLayout {
+  onConfigureServer: () => void;
+  onResetAccount?: () => void;
 }
 
 export function LoginScreen({
-  logoSource,
-  background,
-}: { logoSource?: ImageSourcePropType; background?: AppBarBackground } = {}) {
+  onConfigureServer,
+  onResetAccount,
+  ...layout
+}: LoginScreenProps) {
+  const { login, authIsLoading, authError, serverParams } = useOdoo();
   return (
-    <LoginProvider>
-      <LoginScreenContent background={background} logoSource={logoSource} />
-    </LoginProvider>
+    <AuthFormView
+      {...layout}
+      description="Usa tu usuario y contraseña de Odoo."
+      FormNode={
+        <LoginForm
+          configureServer={onConfigureServer}
+          disabled={!serverParams}
+          error={authError ?? undefined}
+          isLoading={authIsLoading}
+          onLogin={({ email, password }) => login(email, password)}
+          onResetAccount={onResetAccount}
+        />
+      }
+      keyboardFormProps={{
+        stickyFooterHeight: 168,
+        ...layout.keyboardFormProps,
+      }}
+      title="Ingresa a tu cuenta"
+    />
   );
 }

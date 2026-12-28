@@ -7,8 +7,8 @@ import { View } from "react-native";
 const Button = Actions.Button;
 const Input = Form.Input;
 
-interface ServerConfigFormProps {
-  onSubmit: (data: IServer) => void;
+export interface ServerConfigFormProps {
+  onSubmit: (data: IServer) => Promise<void>;
   serverParams: IServer | null;
 }
 
@@ -29,7 +29,10 @@ function ServerConfigForm({ onSubmit, serverParams }: ServerConfigFormProps) {
         render={({ field: { onChange, onBlur, value } }) => (
           <Input
             autoCapitalize="none"
+            autoCorrect={false}
+            editable={!form.formState.isSubmitting}
             error={form.formState.errors?.server?.message}
+            keyboardType="url"
             label={"Servidor"}
             look="outline"
             onBlur={onBlur}
@@ -47,6 +50,9 @@ function ServerConfigForm({ onSubmit, serverParams }: ServerConfigFormProps) {
         name="database"
         render={({ field: { onChange, onBlur, value } }) => (
           <Input
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!form.formState.isSubmitting}
             error={form.formState.errors.database?.message}
             label={"Base de datos"}
             look="outline"
@@ -59,6 +65,8 @@ function ServerConfigForm({ onSubmit, serverParams }: ServerConfigFormProps) {
         rules={{ required: "La base de datos es requerida" }}
       />
       <Button
+        disabled={form.formState.isSubmitting}
+        loading={form.formState.isSubmitting}
         onPress={form.handleSubmit(onSubmit)}
         title={"Guardar configuración"}
         variant="cta"

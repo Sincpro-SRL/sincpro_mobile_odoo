@@ -1,6 +1,7 @@
-export { LoginScreen } from "./login";
-export { OdooPortalScreen } from "./odoo_portal";
-export { ProfileScreen } from "./profile";
-export { ResetAccountScreen } from "./reset_account";
-export { ServerScreen } from "./server";
-export { SettingsScreen } from "./settings";
+export type { AuthLayout } from "./authLayout";
+export * from "./login";
+export * from "./odoo_portal";
+export * from "./profile";
+export * from "./reset_account";
+export * from "./server";
+export * from "./settings";

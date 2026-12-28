@@ -6,14 +6,13 @@ import { Typography } from "@sincpro/mobile-ui/Typography";
 import { Controller, useForm } from "react-hook-form";
 import { TouchableOpacity, View } from "react-native";
 
-interface LoginFormProps {
+export interface LoginFormProps {
   onLogin: (data: LoginFormValues) => void;
   configureServer: () => void;
-  onResetAccount: () => void;
+  onResetAccount?: () => void;
   isLoading: boolean;
   error?: string;
   disabled?: boolean;
-  readonly?: boolean;
 }
 
 function LoginForm({
@@ -22,13 +21,12 @@ function LoginForm({
   onResetAccount,
   configureServer,
   disabled = false,
-  readonly = false,
   isLoading,
 }: LoginFormProps) {
-  const fieldsDisabled = disabled || readonly;
+  const fieldsDisabled = disabled;
   const inputState = {
-    editable: !fieldsDisabled,
-    accessibilityState: { disabled: fieldsDisabled },
+    editable: !fieldsDisabled && !isLoading,
+    accessibilityState: { disabled: fieldsDisabled || isLoading },
   };
   const form = useForm<LoginFormValues>({
     mode: "onTouched",
@@ -79,7 +77,7 @@ function LoginForm({
               look="outline"
               onBlur={onBlur}
               onChangeText={onChange}
-              placeholder="andru@coopebrisas.com"
+              placeholder="usuario@ejemplo.com"
               value={value}
             />
           )}
@@ -117,19 +115,23 @@ function LoginForm({
 
       {!fieldsDisabled && (
         <>
+          {onResetAccount && (
+            <View className="mb-4 justify-end items-end">
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={isLoading}
+                onPress={onResetAccount}
+              >
+                <Typography.Text underline variant="bodySmall">
+                  {"¿Olvidaste tu contraseña?"}
+                </Typography.Text>
+              </TouchableOpacity>
+            </View>
+          )}
           <View className="mb-4 justify-end items-end">
             <TouchableOpacity
               accessibilityRole="button"
-              onPress={onResetAccount}
-            >
-              <Typography.Text underline variant="bodySmall">
-                {"¿Olvidaste tu contraseña?"}
-              </Typography.Text>
-            </TouchableOpacity>
-          </View>
-          <View className="mb-4 justify-end items-end">
-            <TouchableOpacity
-              accessibilityRole="button"
+              disabled={isLoading}
               onPress={configureServer}
             >
               <Typography.Text
@@ -137,13 +139,14 @@ function LoginForm({
                 underline
                 variant="bodySmall"
               >
-                {"Agregar servidor"}
+                {"Cambiar servidor"}
               </Typography.Text>
             </TouchableOpacity>
           </View>
         </>
       )}
       <Actions.Button
+        disabled={!fieldsDisabled && isLoading}
         loading={!fieldsDisabled && isLoading}
         onPress={fieldsDisabled ? configureServer : form.handleSubmit(onLogin)}
         title={fieldsDisabled ? "Configurar servidor" : "Ingresar"}

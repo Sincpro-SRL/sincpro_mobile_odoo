@@ -1,4 +1,3 @@
-import { useNavigation } from "@react-navigation/native";
 import { useCommon } from "@sincpro/mobile";
 import {
   type TimezoneLocale,
@@ -98,8 +97,14 @@ function SchemeSelector({
   );
 }
 
-export function SettingsScreen() {
-  const navigation = useNavigation();
+export interface SettingsScreenProps {
+  onBack?: () => void;
+  showPrinter?: boolean;
+}
+export function SettingsScreen({
+  onBack,
+  showPrinter = false,
+}: SettingsScreenProps) {
   const {
     hasGeoPermission,
     timezone,
@@ -110,15 +115,11 @@ export function SettingsScreen() {
   } = useCommon();
   const [tzModalVisible, setTzModalVisible] = useState(false);
 
-  function handleBack() {
-    navigation.goBack();
-  }
-
   async function handleRequestGeoPermission() {
     const granted = await requestGeoPermission();
     if (!granted) {
       // Ya denegado previamente → iOS no muestra el popup de nuevo, hay que ir a Settings
-      Linking.openURL("app-settings:");
+      await Linking.openSettings();
     }
   }
 
@@ -126,8 +127,8 @@ export function SettingsScreen() {
     ? timezone.replace(/_/g, " ").replace("America/", "")
     : "No configurada";
 
-  function handleTimezoneSelected(tz: TimezoneLocale) {
-    updateTimezone(tz);
+  async function handleTimezoneSelected(tz: TimezoneLocale) {
+    await updateTimezone(tz);
     setTzModalVisible(false);
   }
 
@@ -136,7 +137,7 @@ export function SettingsScreen() {
       description="Configuraciones de la aplicación"
       item={{}}
       name="Ajustes"
-      onBack={handleBack}
+      onBack={onBack}
     >
       <FormViewV2.Header variant="large" />
 
@@ -178,9 +179,11 @@ export function SettingsScreen() {
           />
         </FormViewV2.Content.Section>
 
-        <FormViewV2.Content.Section title="Impresora">
-          <BluetoothPrinterSelector compact />
-        </FormViewV2.Content.Section>
+        {showPrinter && (
+          <FormViewV2.Content.Section title="Impresora">
+            <BluetoothPrinterSelector compact />
+          </FormViewV2.Content.Section>
+        )}
       </FormViewV2.Content>
     </FormViewV2.Root>
   );

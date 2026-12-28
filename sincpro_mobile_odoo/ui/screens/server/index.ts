@@ -1,1 +1,1 @@
-export { default as ServerScreen } from "./server";
+export { default as ServerScreen, type ServerScreenProps } from "./server";

@@ -1,9 +1,7 @@
-import { useNavigation } from "@react-navigation/native";
 import type { LogLayer } from "@sincpro/client-framework";
 import { useCommon } from "@sincpro/mobile/entrypoints/ui/common_provider";
-import { OdooScreen } from "@sincpro/mobile-odoo/entrypoints/ui/AppScreen";
 import { useOdoo } from "@sincpro/mobile-odoo/entrypoints/ui/context";
-import { useConfirmationContext } from "@sincpro/mobile-ui/Dialog/Confirmation.context";
+import { requestConfirmation } from "@sincpro/mobile-ui/Dialog";
 import {
   createContext,
   ReactNode,
@@ -19,11 +17,7 @@ interface IProfileContext {
   logLayers: Record<LogLayer, boolean>;
   setLogLayerEnabled: (layer: LogLayer, enabled: boolean) => Promise<void>;
   resetLogLayers: () => Promise<void>;
-  handleLogout: () => void;
-  handleSettings: () => void;
-  handleDatabase: () => void;
-  handleAssignedEquipment: () => void;
-  handleBack: () => void;
+  handleLogout: () => Promise<void>;
   toggleDebugMode: () => Promise<void>;
 }
 
@@ -31,15 +25,9 @@ const ProfileContext = createContext<IProfileContext | null>(null);
 
 interface ProfileProviderProps {
   children: ReactNode;
-  mainRoute?: string;
 }
 
-export function ProfileProvider({
-  children,
-  mainRoute = "Main",
-}: ProfileProviderProps) {
-  const navigation = useNavigation();
-  const { show } = useConfirmationContext();
+export function ProfileProvider({ children }: ProfileProviderProps) {
   const { session, authIsLoading, logout } = useOdoo();
   const {
     debugMode,
@@ -49,35 +37,17 @@ export function ProfileProvider({
     resetLogLayers,
   } = useCommon();
 
-  const handleLogout = useCallback(() => {
-    show({
+  const handleLogout = useCallback(async () => {
+    const confirmed = await requestConfirmation({
       title: "Cerrar sesión",
       message:
-        "¿Estás seguro de que quieres cerrar sesión?\nAl cerrar sesión, los datos de tu sesión se perderán",
+        "Se borrarán los datos locales, incluidos los cambios sin enviar. Sincroniza antes de cerrar sesión. ¿Quieres continuar?",
       confirmText: "Cerrar sesión",
       cancelText: "Cancelar",
       destructive: true,
-      onConfirm: async () => {
-        await logout();
-      },
     });
-  }, [show, logout]);
-
-  const handleSettings = useCallback(() => {
-    navigation.navigate(OdooScreen.SETTINGS as never);
-  }, [navigation]);
-
-  const handleDatabase = useCallback(() => {
-    navigation.navigate(OdooScreen.DATABASE_LIST as never);
-  }, [navigation]);
-
-  const handleAssignedEquipment = useCallback(() => {
-    // equipment navigation not yet implemented
-  }, []);
-
-  const handleBack = useCallback(() => {
-    navigation.navigate(mainRoute as never);
-  }, [navigation, mainRoute]);
+    if (confirmed) await logout();
+  }, [logout]);
 
   const value = useMemo<IProfileContext>(
     () => ({
@@ -88,10 +58,6 @@ export function ProfileProvider({
       setLogLayerEnabled,
       resetLogLayers,
       handleLogout,
-      handleSettings,
-      handleDatabase,
-      handleAssignedEquipment,
-      handleBack,
       toggleDebugMode,
     }),
     [
@@ -102,10 +68,6 @@ export function ProfileProvider({
       setLogLayerEnabled,
       resetLogLayers,
       handleLogout,
-      handleSettings,
-      handleDatabase,
-      handleAssignedEquipment,
-      handleBack,
       toggleDebugMode,
     ],
   );

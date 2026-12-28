@@ -22,10 +22,14 @@ import {
 } from "@sincpro/mobile/exceptions";
 import { errorAttributes } from "@sincpro/mobile/infrastructure/logger";
 import { UIEventBus } from "@sincpro/mobile/infrastructure/ui/UIEventBus";
-import { IServer } from "@sincpro/mobile-odoo/domain/server";
-import axios, {
+import {
+  type IServer,
+  normalizeServer,
+} from "@sincpro/mobile-odoo/domain/server";
+import {
   AxiosRequestConfig,
   AxiosResponse,
+  create as createHttpClient,
   isAxiosError,
   Method,
 } from "axios";
@@ -105,8 +109,8 @@ export interface IHttpRequestOptions {
   method: Method;
   url: string;
   headers?: Record<string, string>;
-  data?: any;
-  params?: any;
+  data?: unknown;
+  params?: unknown;
   timeout?: number;
   useBaseUrl?: boolean;
 }
@@ -116,7 +120,7 @@ type CommonMethods =
       service: "common";
       method: "login";
       args: [string, string, string];
-      result: number;
+      result: number | false;
     }
   | {
       service: "common";
@@ -132,16 +136,20 @@ type CommonMethods =
 type ObjectMethods = {
   service: "object";
   method: "execute_kw";
-  args: [string, number, string, string, string, any[], object];
-  result: any;
+  args: [string, number, string, string, string, unknown[], object];
+  result: unknown;
 };
 
 type RpcMethod = CommonMethods | ObjectMethods;
+type RpcSignature<Name extends RpcMethod["method"]> = Extract<
+  RpcMethod,
+  { method: Name }
+>;
 
 type JsonRpcParams = {
   service: string;
   method: string;
-  args: any[];
+  args: unknown[];
 };
 
 type JsonRpcResponse<T> = {
@@ -151,7 +159,7 @@ type JsonRpcResponse<T> = {
   error?: {
     code: number;
     message: string;
-    data?: any;
+    data?: { name?: string; message?: string };
   };
 };
 
@@ -177,9 +185,17 @@ export class OdooClient {
   private url: string | null;
   private db: string | null;
   private user: string | null;
-  private pass: string | null;
+  #password: string | null = null;
+  private expectedUserId: number | null = null;
   private uid: number | null = null;
   private context: IOdooContext | object = {};
+
+  private identity = Symbol();
+
+  private requireIdentity(identity: symbol) {
+    if (this.identity !== identity)
+      throw new OdooCredentialsRejected("La sesión de Odoo cambió.");
+  }
 
   private sessionExpiresAt: number = 0;
   private static readonly SESSION_TTL_MS = 50000;
@@ -200,7 +216,6 @@ export class OdooClient {
     this.url = null;
     this.db = null;
     this.user = null;
-    this.pass = null;
   }
 
   /**
@@ -232,7 +247,7 @@ export class OdooClient {
       throw new Error("URL not configured for Odoo client");
     }
 
-    return axios.create({
+    return createHttpClient({
       baseURL: this.url,
       ...OdooClient.AXIOS_CONFIG,
     });
@@ -285,7 +300,9 @@ export class OdooClient {
       { timeout_ms: timeout, code: error.code ?? "" },
     );
 
+    const identity = this.identity;
     await this.checkConnectivity();
+    this.requireIdentity(identity);
 
     throw Object.assign(
       new RepeatableFailure(
@@ -297,10 +314,12 @@ export class OdooClient {
     );
   }
 
-  async httpRequest<T = any>(
+  async httpRequest<T = unknown>(
     options: IHttpRequestOptions,
   ): Promise<AxiosResponse<T>> {
+    const identity = this.identity;
     await this.checkConnectivity();
+    this.requireIdentity(identity);
 
     const config: AxiosRequestConfig = {
       ...OdooClient.AXIOS_CONFIG,
@@ -315,15 +334,19 @@ export class OdooClient {
       timeout: options.timeout || OdooClient.REQUEST_TIMEOUT_MS,
     };
 
+    const baseUrl = this.baseUrl;
     return odooCircuit.call(async () => {
+      this.requireIdentity(identity);
       try {
         loggerAdapter.debug("Odoo HTTP request", { method: options.method });
         const response =
-          options.useBaseUrl && this.baseUrl
-            ? await axios
-                .create({ baseURL: this.baseUrl, ...config })
-                .request<T>(config)
-            : await axios.request<T>(config);
+          options.useBaseUrl && baseUrl
+            ? await createHttpClient({
+                baseURL: baseUrl,
+                ...config,
+              }).request<T>(config)
+            : await createHttpClient().request<T>(config);
+        this.requireIdentity(identity);
         loggerAdapter.debug("Odoo HTTP response", { status: response.status });
         return response;
       } catch (error: unknown) {
@@ -334,10 +357,10 @@ export class OdooClient {
     });
   }
 
-  async httpRequestToServer<T = any>(
+  async httpRequestToServer<T = unknown>(
     method: Method,
     path: string,
-    data?: any,
+    data?: unknown,
     headers?: Record<string, string>,
     timeout?: number,
   ): Promise<AxiosResponse<T>> {
@@ -347,7 +370,9 @@ export class OdooClient {
       );
     }
 
+    const identity = this.identity;
     await this.checkConnectivity();
+    this.requireIdentity(identity);
 
     const config: AxiosRequestConfig = {
       ...OdooClient.AXIOS_CONFIG,
@@ -362,11 +387,14 @@ export class OdooClient {
 
     const baseUrl = this.baseUrl;
     return odooCircuit.call(async () => {
+      this.requireIdentity(identity);
       try {
         loggerAdapter.debug("Odoo HTTP request", { method, path });
-        const response = await axios
-          .create({ baseURL: baseUrl, ...config })
-          .request<T>({ ...config, url: path });
+        const response = await createHttpClient({
+          baseURL: baseUrl,
+          ...config,
+        }).request<T>({ ...config, url: path });
+        this.requireIdentity(identity);
         loggerAdapter.debug("Odoo HTTP response", {
           path,
           status: response.status,
@@ -390,7 +418,9 @@ export class OdooClient {
   }
 
   private async jsonRpc<T>(method: string, params: JsonRpcParams): Promise<T> {
+    const identity = this.identity;
     await this.checkConnectivity();
+    this.requireIdentity(identity);
 
     const payload = {
       jsonrpc: "2.0",
@@ -412,6 +442,7 @@ export class OdooClient {
         throw error;
       }
     });
+    this.requireIdentity(identity);
     if (data.error) {
       // Never the payload: it carries the password.
       loggerAdapter.warn("Odoo answered an error", {
@@ -436,7 +467,7 @@ export class OdooClient {
       this.url !== null &&
       this.db !== null &&
       this.user !== null &&
-      this.pass !== null
+      this.#password !== null
     );
   }
 
@@ -446,30 +477,28 @@ export class OdooClient {
       : null;
   }
 
-  setServer(server: IServer) {
-    let url = server.server;
-    if (
-      server.server.includes("http://") ||
-      server.server.includes("https://")
-    ) {
-      url = `${server.server}/jsonrpc`;
-    } else {
-      // For now always use https
-      url = `https://${server.server}/jsonrpc`;
-    }
-    this.url = url;
-    this.db = server.database;
-    this.baseUrl = server.server;
-
-    loggerAdapter.info("Odoo server configured", {
-      url,
-      database: server.database,
-    });
+  setServer(input: IServer) {
+    const { server, database } = normalizeServer(input);
+    if (this.baseUrl === server && this.db === database) return;
+    this.cleanCredentials();
+    this.url = server + "/jsonrpc";
+    this.db = database;
+    this.baseUrl = server;
+    loggerAdapter.info("Odoo server configured");
   }
 
-  setUser(user: string, pass: string): void {
+  clearServer() {
+    this.cleanCredentials();
+    this.url = null;
+    this.db = null;
+    this.baseUrl = null;
+  }
+
+  setUser(user: string, password: string, expectedUserId?: number): void {
+    this.cleanCredentials();
     this.user = user;
-    this.pass = pass;
+    this.#password = password;
+    this.expectedUserId = expectedUserId ?? null;
   }
 
   setUserContext(
@@ -484,14 +513,14 @@ export class OdooClient {
     };
   }
 
-  async call<M extends RpcMethod>(
-    service: M["service"],
-    method: M["method"],
-    args: M["args"],
-  ): Promise<M["result"]> {
+  async call<MethodName extends RpcMethod["method"]>(
+    service: RpcSignature<NoInfer<MethodName>>["service"],
+    method: MethodName,
+    args: RpcSignature<NoInfer<MethodName>>["args"],
+  ): Promise<RpcSignature<MethodName>["result"]> {
     // Never the arguments nor the result: `login` and `execute_kw` carry the password.
     loggerAdapter.debug("Calling Odoo", { service, method });
-    return this.jsonRpc<M["result"]>("call", {
+    return this.jsonRpc<RpcSignature<MethodName>["result"]>("call", {
       service,
       method,
       args,
@@ -521,6 +550,7 @@ export class OdooClient {
   }
 
   async authenticate(): Promise<number> {
+    const identity = this.identity;
     // Return cached uid if session is still valid
     if (this.isSessionValid()) {
       loggerAdapter.debug("Using the cached Odoo session", { uid: this.uid! });
@@ -549,32 +579,41 @@ export class OdooClient {
       const uid = await this.call("common", "login", [
         this.db!,
         this.user!,
-        this.pass!,
+        this.#password!,
       ]);
 
-      if (!uid) {
+      this.requireIdentity(identity);
+      if (typeof uid !== "number" || !Number.isSafeInteger(uid) || uid <= 0) {
         throw new OdooCredentialsRejected(
           `Odoo rejected the user or the password for database ${this.db}`,
         );
       }
 
+      if (this.expectedUserId !== null && uid !== this.expectedUserId) {
+        this.cleanCredentials();
+        throw new OdooCredentialsRejected(
+          "La cuenta ya no corresponde al perfil local.",
+        );
+      }
+      this.expectedUserId = uid;
       this.uid = uid;
       this.extendSession();
       loggerAdapter.debug("Odoo session established", { uid });
 
       return uid;
     } catch (error) {
-      this.invalidateSession();
+      if (identity === this.identity) this.invalidateSession();
       throw error;
     }
   }
 
   cleanCredentials(): void {
-    // Clean user session data but keep server configuration
+    this.identity = Symbol();
     this.invalidateSession();
     this.context = {};
     this.user = null;
-    this.pass = null;
+    this.#password = null;
+    this.expectedUserId = null;
 
     loggerAdapter.info("Odoo credentials and session forgotten");
   }
@@ -582,12 +621,14 @@ export class OdooClient {
   async callModel<T>(
     model: string,
     method: string,
-    args: any[] = [],
+    args: unknown[] = [],
     kwargs: object = {},
     context: IOdooContext | object = {},
   ): Promise<T> {
+    const identity = this.identity;
     try {
       const uid = await this.authenticate();
+      this.requireIdentity(identity);
       const odooContext = {
         ...this.context,
         ...context,
@@ -596,7 +637,7 @@ export class OdooClient {
       const result = await this.call("object", "execute_kw", [
         this.db!,
         uid,
-        this.pass!,
+        this.#password!,
         model,
         method,
         args,
@@ -605,23 +646,26 @@ export class OdooClient {
 
       return result as T;
     } catch (error: unknown) {
-      this.forgetSessionWhenRejected(error, model);
+      if (identity === this.identity)
+        this.forgetSessionWhenRejected(error, model);
       throw error;
     }
   }
 
   async queryModel<T>(
     model: string,
-    domain: any[] = [],
+    domain: unknown[] = [],
     fields: object = { id: {} },
     queryOptions: IQueryOptions = {},
   ): Promise<IRecordResult<T>> {
+    const identity = this.identity;
     try {
       const uid = await this.authenticate();
-      return this.call("object", "execute_kw", [
+      this.requireIdentity(identity);
+      const result = await this.call("object", "execute_kw", [
         this.db!,
         uid,
-        this.pass!,
+        this.#password!,
         model,
         "web_search_read",
         [domain],
@@ -634,8 +678,23 @@ export class OdooClient {
           },
         },
       ]);
+      if (
+        !result ||
+        typeof result !== "object" ||
+        !("records" in result) ||
+        !Array.isArray(result.records) ||
+        !("length" in result) ||
+        typeof result.length !== "number" ||
+        !Number.isSafeInteger(result.length) ||
+        result.length < 0
+      )
+        throw new DomainBackendError(
+          "Respuesta inválida de Odoo al consultar registros.",
+        );
+      return result as IRecordResult<T>;
     } catch (error: unknown) {
-      this.forgetSessionWhenRejected(error, model);
+      if (identity === this.identity)
+        this.forgetSessionWhenRejected(error, model);
       throw error;
     }
   }

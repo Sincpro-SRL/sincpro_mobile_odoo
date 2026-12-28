@@ -1,72 +1,112 @@
 import { Command } from "@sincpro/client-framework";
 import { newEvent } from "@sincpro/mobile/domain/events";
+import { DomainValidationError } from "@sincpro/mobile/exceptions";
 import {
   type IUserProfileDTO,
-  OdooLoggedInEvent,
   OdooSession,
 } from "@sincpro/mobile-odoo/domain/auth";
+import { OdooLoggedInEvent } from "@sincpro/mobile-odoo/domain/events";
+import { normalizeServer } from "@sincpro/mobile-odoo/domain/server";
 import {
   Feature,
   odooBoundedContext,
 } from "@sincpro/mobile-odoo/infrastructure/framework";
 
 export class CommandLogin extends Command<OdooSession> {
+  readonly #password: string;
   constructor(
     readonly user: string,
-    readonly password: string,
+    password: string,
   ) {
     super();
+    this.#password = password;
+  }
+  get password() {
+    return this.#password;
   }
 }
 
-/**
- * Signs a person in to Odoo:
- * 1. The client points at the saved server, when there is one.
- * 2. Odoo authenticates the user and answers their profile; the client takes its companies and
- *    language.
- * 3. The session is kept on the phone — with the password, which the client needs to sign in
- *    again when Odoo's session expires (`OdooSession`).
- * 4. The app's session starts: its queue and crons run for a signed-in person.
- * Final: `OdooLoggedInEvent` tells the app who signed in, without the password; the session is
- *    the answer.
- */
 @odooBoundedContext.feature(CommandLogin)
 export class Login extends Feature<CommandLogin, OdooSession> {
   async execute(command: CommandLogin): Promise<OdooSession> {
-    const server = await this.servers.find();
-    if (server) this.odoo.setServer(server);
-
-    const uid = await this.accounts.login(command.user, command.password);
-    const profile = await this.profiles.getProfile(uid);
-    this.odoo.setUserContext(
-      profile.company_id[0],
-      profile.company_ids,
-      profile.lang || false,
-    );
-
-    const session = await this.keepSession(command, uid, profile);
-    this.span.set({ "odoo.uid": uid, "odoo.company_id": session.companyId });
-    this.logger.info("Signed in to Odoo", {
-      uid,
-      company_id: session.companyId,
-    });
-
-    await this.appSession.authenticateSession();
-    await this.announce(session);
-    return session;
+    const saved = await this.servers.find();
+    if (!saved)
+      throw new DomainValidationError(
+        "Configura el servidor antes de iniciar sesión.",
+      );
+    const server = normalizeServer(saved);
+    this.odoo.setServer(server);
+    try {
+      const uid = await this.accounts.login(
+        command.user,
+        command.password,
+        this.odoo,
+      );
+      const previous = await this.sessions.findById(OdooSession.UUID);
+      if (
+        previous &&
+        (previous.uid !== uid ||
+          previous.db !== server.database ||
+          (previous.server && previous.server !== server.server))
+      )
+        throw new DomainValidationError(
+          "Cierra la sesión anterior antes de cambiar de cuenta.",
+        );
+      const profile = await this.profiles.getProfile(uid, this.odoo);
+      this.odoo.setUserContext(
+        profile.company_id[0],
+        profile.company_ids,
+        profile.lang || false,
+      );
+      const session = this.profile(
+        command.user,
+        uid,
+        profile,
+        server.server,
+        server.database,
+      );
+      await this.credentials.save(session, command.password);
+      try {
+        await this.sessions.save(session);
+      } catch (error) {
+        await this.credentials.clear();
+        throw error;
+      }
+      this.span.set({ "odoo.uid": uid, "odoo.company_id": session.companyId });
+      try {
+        await this.appSession.authenticateSession();
+        await this.announce(session);
+      } catch (error) {
+        try {
+          await this.appSession.unauthenticateSession(false);
+        } finally {
+          try {
+            if (!previous) await this.sessions.clear();
+          } finally {
+            await this.credentials.clear();
+          }
+        }
+        throw error;
+      }
+      return session;
+    } catch (error) {
+      this.odoo.cleanCredentials();
+      throw error;
+    }
   }
 
-  /** The session kept on the phone — with the password, to sign in again when Odoo's expires. */
-  private async keepSession(
-    command: CommandLogin,
+  private profile(
+    user: string,
     uid: number,
     profile: IUserProfileDTO,
-  ): Promise<OdooSession> {
-    const session = OdooSession.obj<OdooSession>({
+    server: string,
+    db: string,
+  ): OdooSession {
+    return OdooSession.obj<OdooSession>({
       uid,
-      db: this.odoo.database!,
-      user: command.user,
-      password: command.password,
+      server,
+      db,
+      user,
       companyId: profile.company_id[0],
       companyIds: profile.company_ids,
       email: profile.email,
@@ -82,8 +122,6 @@ export class Login extends Feature<CommandLogin, OdooSession> {
       vat: profile.vat,
       lang: profile.lang,
     });
-    await this.sessions.save(session);
-    return session;
   }
 
   /** Tells the app who signed in — never the password. */
