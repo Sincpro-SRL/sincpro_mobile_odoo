@@ -583,7 +583,7 @@ test("a Feature injects the model client directly and never retries an unconfirm
       [[7]],
     ]);
     assert.equal(args[6].request_id, "shipment-7");
-    return { data: { id: payload.id, result: true } };
+    return { data: { jsonrpc: "2.0", id: payload.id, result: true } };
   });
   assert.equal(
     await shippingBoundedContext.execute(new Confirm(7, "shipment-7")),
@@ -610,4 +610,64 @@ test("a matching Odoo JSON-RPC response can omit the result for None", async () 
     undefined,
   );
   assert.equal(transport.mock.callCount(), 2);
+});
+
+test("a dispatched mutation with a lost or uncorrelated answer requires reconciliation", async () => {
+  const { client, transport } = setup();
+  await client.authenticate();
+  for (const reply of [
+    async () => {
+      throw new axios.AxiosError("timeout", "ETIMEDOUT");
+    },
+    async () => ({ data: { result: true } }),
+    async (_, p) => ({
+      data: { jsonrpc: "2.0", id: p.id, result: true, error: { code: 200 } },
+    }),
+    async (_, p) => ({ data: { jsonrpc: "2.0", id: p.id, error: null } }),
+  ]) {
+    transport.mock.mockImplementationOnce(reply);
+    await assert.rejects(
+      client.callModel("pos.order", "charge", [[1]]),
+      (error) => {
+        const failure = framework.failureOf(error);
+        assert.equal(failure.kind, "unknown_outcome");
+        assert.equal(
+          failure.reason,
+          exceptions.InvalidOperationResponse.reason,
+        );
+        return true;
+      },
+    );
+  }
+  assert.equal(transport.mock.callCount(), 5);
+});
+
+test("concurrent writes use distinct request ids even during the same clock tick", async () => {
+  const { client, transport } = setup();
+  await client.authenticate();
+  const ids = [];
+  transport.mock.mockImplementation(async (_, p) => {
+    ids.push(p.id);
+    return { data: { jsonrpc: "2.0", id: p.id, result: true } };
+  });
+  await Promise.all(
+    [1, 2].map((id) => client.callModel("pos.order", "charge", [[id]])),
+  );
+  assert.equal(new Set(ids).size, 2);
+});
+
+test("malformed login and reads never require write reconciliation", async () => {
+  const { client, transport } = setup();
+  const rejectRead = (error) => {
+    assert.equal(framework.failureOf(error).kind, "unavailable");
+    return true;
+  };
+  transport.mock.mockImplementationOnce(async () => ({ data: {} }));
+  await assert.rejects(client.authenticate(), rejectRead);
+  await client.authenticate();
+  transport.mock.mockImplementationOnce(async () => ({ data: {} }));
+  await assert.rejects(
+    client.callModel("res.partner", "read", [[1]]),
+    rejectRead,
+  );
 });

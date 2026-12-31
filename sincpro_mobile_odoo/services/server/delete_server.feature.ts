@@ -14,7 +14,7 @@ export class DeleteServer extends Feature<CommandDeleteServer, void> {
   async execute(): Promise<void> {
     if (await this.sessions.findById(OdooSession.UUID))
       throw new DomainUserError(
-        "Cierra la sesión antes de cambiar de servidor.",
+        "El dispositivo conserva datos asociados al servidor actual.",
       );
     await this.servers.delete();
     this.odoo.clearServer();

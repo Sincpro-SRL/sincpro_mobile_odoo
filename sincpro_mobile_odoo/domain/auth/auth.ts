@@ -40,6 +40,7 @@ export class OdooSession extends Entity {
 
   public readonly uuid: string = OdooSession.UUID;
   public logoutPending = false;
+  public signedOut = false;
   public uid: number = 0;
   public user: string = "";
   public server: string = "";
