@@ -549,3 +549,65 @@ test("cancel during the final connectivity check prevents dispatch of an authent
   );
   assert.equal(transport.mock.callCount(), 1);
 });
+
+test("a Feature injects the model client directly and never retries an unconfirmed write", async () => {
+  const { client, transport } = setup();
+  await client.authenticate();
+  const shippingBoundedContext = new framework.BoundedContext("shipping");
+  shippingBoundedContext.addDependency("odoo", client);
+  class Confirm extends framework.Command {
+    constructor(id, key) {
+      super();
+      this.id = id;
+      this.key = key;
+    }
+  }
+  const { Feature } = framework.servicesWith();
+  shippingBoundedContext.feature(Confirm)(
+    class ConfirmDelivery extends Feature {
+      execute({ id, key }) {
+        return this.odoo.callModel(
+          "stock.picking",
+          "confirm_from_device",
+          [[id]],
+          { request_id: key },
+        );
+      }
+    },
+  );
+  transport.mock.mockImplementationOnce(async (_, payload) => {
+    const args = payload.params.args;
+    assert.deepEqual(args.slice(3, 6), [
+      "stock.picking",
+      "confirm_from_device",
+      [[7]],
+    ]);
+    assert.equal(args[6].request_id, "shipment-7");
+    return { data: { id: payload.id, result: true } };
+  });
+  assert.equal(
+    await shippingBoundedContext.execute(new Confirm(7, "shipment-7")),
+    true,
+  );
+  for (const data of [null, {}, { id: -1, result: true }]) {
+    transport.mock.mockImplementationOnce(async () => ({ data }));
+    await assert.rejects(
+      shippingBoundedContext.execute(new Confirm(8, "shipment-8")),
+      (error) => framework.failureOf(error).kind === "unknown_outcome",
+    );
+  }
+  assert.equal(transport.mock.callCount(), 5);
+});
+
+test("a matching Odoo JSON-RPC response can omit the result for None", async () => {
+  const { client, transport } = setup();
+  await client.authenticate();
+  transport.mock.mockImplementationOnce(async (_, payload) => ({
+    data: { jsonrpc: "2.0", id: payload.id },
+  }));
+  assert.equal(
+    await client.callModel("stock.picking", "confirm_from_device", [[7]]),
+    undefined,
+  );
+  assert.equal(transport.mock.callCount(), 2);
+});

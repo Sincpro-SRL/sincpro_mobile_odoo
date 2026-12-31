@@ -115,55 +115,31 @@ Un cierre confirmado deja una marca en el perfil antes de limpiar las credencial
 y detener Mobile. Si se interrumpe, `retryRestore()` completa el cierre pendiente.
 La cuenta permanece bloqueada aun si la app se reinicia con la marca guardada.
 
-## Combinar operaciones locales y Odoo
+## Leer localmente y confirmar con Odoo
 
-Una pantalla puede leer desde un repositorio local y enviar una operación a
-Odoo mediante la misma API de Mobile. Este ejemplo lee el nombre de un contacto
-con `res.partner.read` y valida la respuesta en el límite del adaptador.
+Registrá el repositorio local y `getOdooClient()` como dependencias del bounded context. Cada Feature usa su dependencia directamente. Al migrar desde 3.x eliminá los imports de `@sincpro/mobile-odoo/operations` y la composición de proveedores. Por ejemplo, el adaptador de entregas puede implementar este método.
 
 ```ts
-import { apiOf, operation } from "@sincpro/client-framework";
-import { composeOperations } from "@sincpro/mobile/operations";
-import { getOdooClient, odooOperation } from "@sincpro/mobile-odoo";
+import { getOdooClient, OdooUnconfirmedResponse } from "@sincpro/mobile-odoo";
 
-const customer = operation<{ id: number }, string>({
-  identity: "sales.Customer",
-  role: "get",
-  query: true,
-  entities: ["Customer"],
-  targets: {},
-});
-
-const remote = odooOperation(getOdooClient(), customer, {
-  model: "res.partner",
-  method: "read",
-  request: ({ id }) => ({ args: [[id]], kwargs: { fields: ["name"] } }),
-  decode: (result) => {
-    if (!Array.isArray(result) || typeof result[0]?.name !== "string")
-      throw new TypeError("Respuesta de contacto inválida");
-    return result[0].name;
-  },
-});
-
-export const api = apiOf({ customer }, composeOperations([remote]));
-// Una vez autenticado, await api.customer({ id: 7 }) devuelve un string.
+export async function confirmDelivery(
+  id: number,
+  requestId: string,
+  signal?: AbortSignal,
+) {
+  const result = await getOdooClient().callModel<unknown>(
+    "stock.picking",
+    "confirm_from_device",
+    [[id]],
+    { request_id: requestId },
+    {},
+    signal,
+  );
+  if (result !== true) throw new OdooUnconfirmedResponse();
+}
 ```
 
-Agregá proveedores locales a `composeOperations` para otras operaciones.
-Cada operación tiene un dueño. La cola, la sincronización y la resolución de
-conflictos pertenecen a la aplicación. El adaptador acepta cualquier cliente
-con `callModel` y un cuarto argumento opcional `ChangeFeed`. Una implementación
-sin interfaz puede importar `@sincpro/mobile-odoo/operations` directamente.
-
-En escrituras, mapeá `options.idempotencyKey` solo si el método remoto la
-reconoce. El cliente comprueba la cancelación antes de despachar la operación,
-incluso si la señal llega mientras espera la autenticación o la red. Si inyectás
-un cliente propio, verificá el sexto argumento de `callModel` (`signal?: AbortSignal`)
-antes del envío. La cancelación posterior al despacho no revierte la operación.
-Si la escritura
-llegó al servidor y el resultado es inválido, tratá `unknown_outcome` como
-un resultado por reconciliar antes de reintentar. Hay un
-[ejemplo ejecutable con lectura local y confirmación remota](tests/package/operations.test.mjs).
+El ejemplo requiere un método propio en Odoo que reconozca `request_id`. Guardá esa identidad con el envío antes de despacharlo. El cliente comprueba la cancelación hasta el despacho. Si se pierde la respuesta, conciliá con el servidor antes de repetir el envío. Publicá los cambios de la vista al confirmar la escritura local. El [ejemplo probado](tests/OdooClient.test.cjs) ejecuta un Command con el cliente inyectado.
 
 ## Integrar servicios propios
 

@@ -36,6 +36,16 @@ import {
 
 type FailureKind = NonNullable<DeclaredFailure["failureKind"]>;
 
+export class OdooUnconfirmedResponse extends DomainBackendError {
+  get failureKind(): FailureKind {
+    return "unknown_outcome";
+  }
+
+  constructor() {
+    super("Odoo no confirmó el resultado de la solicitud.");
+  }
+}
+
 /** Odoo's exceptions that say their kind by name; any other is read from its JSON-RPC code. */
 const KIND_OF_ODOO_EXCEPTION: Readonly<Record<string, FailureKind>> = {
   "odoo.exceptions.AccessDenied": "unauthenticated",
@@ -450,6 +460,15 @@ export class OdooClient {
       }
     });
     this.requireIdentity(identity);
+    if (
+      !data ||
+      typeof data !== "object" ||
+      (data.id !== undefined && data.id !== payload.id) ||
+      (!data.error &&
+        !Object.hasOwn(data, "result") &&
+        (data.jsonrpc !== "2.0" || data.id !== payload.id))
+    )
+      throw new OdooUnconfirmedResponse();
     if (data.error) {
       // Never the payload: it carries the password.
       loggerAdapter.warn("Odoo answered an error", {

@@ -1,6 +1,4 @@
-import { apiOf, operation } from "@sincpro/client-framework";
 import { defineAppShell } from "@sincpro/mobile";
-import { composeOperations } from "@sincpro/mobile/operations";
 import {
   getOdooClient,
   LoginScreen,
@@ -15,7 +13,6 @@ import {
   useOdoo,
 } from "@sincpro/mobile-odoo";
 import { OdooLoggedInEvent } from "@sincpro/mobile-odoo/domain/events";
-import { odooOperation } from "@sincpro/mobile-odoo/operations";
 
 export const shell = defineAppShell({
   domains: [odooModule],
@@ -41,36 +38,22 @@ export function Screens({ back }: { back: () => void }) {
     </>
   );
 }
-const customer = operation<{ id: number }, string>({
-  identity: "sales.Customer",
-  role: "get",
-  query: true,
-  entities: ["Customer"],
-  targets: {},
-});
 const client = getOdooClient();
-export async function customerContract() {
-  const provider = odooOperation(client, customer, {
-    model: "res.partner",
-    method: "display_name_for_mobile",
-    request: ({ id }) => ({ args: [[id]] }),
-    decode: (value) => {
-      if (typeof value !== "string") throw new TypeError();
-      return value;
-    },
-  });
-  const api = apiOf({ customer }, composeOperations([provider]));
-  const name: Promise<string> = api.customer({ id: 7 });
-  // @ts-expect-error numeric IDs only
-  api.customer({ id: "7" });
-  odooOperation(client, customer, {
-    model: "res.partner",
-    method: "display_name_for_mobile",
-    request: () => ({}),
-    // @ts-expect-error decoder must satisfy the operation result
-    decode: () => 3,
-  });
-  return name;
+export async function customerName(
+  id: number,
+  signal?: AbortSignal,
+): Promise<string> {
+  const rows = await client.callModel<unknown>(
+    "res.partner",
+    "read",
+    [[id]],
+    { fields: ["name"] },
+    {},
+    signal,
+  );
+  if (!Array.isArray(rows) || typeof rows[0]?.name !== "string")
+    throw new TypeError();
+  return rows[0].name;
 }
 export async function rpcContract(
   database: string,
