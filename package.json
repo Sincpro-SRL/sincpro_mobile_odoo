@@ -115,7 +115,6 @@
   "exports": {
     ".": "./dist/index.js",
     "./domain/events": "./dist/domain/events/index.js",
-    "./operations": "./dist/operations.js",
     "./domain/auth": "./dist/domain/auth/index.js",
     "./entrypoints/cron": "./dist/entrypoints/cron/index.js",
     "./entrypoints/queue": "./dist/entrypoints/queue/index.js",

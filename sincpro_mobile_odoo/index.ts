@@ -13,8 +13,8 @@ export {
   OdooCredentialsRejected,
   OdooHttpError,
   OdooRpcError,
+  OdooUnconfirmedResponse,
 } from "./infrastructure/OdooClient";
 export { OdooModule, odooModule } from "./odoo_module";
-export * from "./operations";
 export * from "./services";
 export * from "./ui/screens";
