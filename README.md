@@ -105,11 +105,7 @@ proveedor expone `serverParams: null` y deja reparar la configuración desde el
 acceso. Conservá la base de datos y el servidor original cuando el perfil lo
 identifica. Un dominio sin esquema usa HTTPS.
 
-**Antes de cerrar sesión, sincronizá los cambios pendientes.** El cierre explícito
-reinicia los datos locales de Mobile, incluida la cola, y conserva el servidor.
-Si falta la credencial, volvé a ingresar con la misma cuenta. Si necesitás cambiar
-de cuenta sin recuperar el acceso, ofrecé un cierre explícito con confirmación
-del borrado. Nunca lo ejecutes automáticamente ante un fallo de restauración.
+**Cerrar sesión conserva las ventas, los cambios sin enviar y el servidor.** Al volver a ingresar, el servidor, la base, el usuario de Odoo y la empresa principal deben coincidir. Una sesión cerrada requiere autenticación incluso si queda una credencial anterior. Usá una instalación separada para otra cuenta. Antes de transferir un dispositivo, conciliá los pendientes, verificá el respaldo y seguí el procedimiento de restablecimiento del host.
 
 Un cierre confirmado deja una marca en el perfil antes de limpiar las credenciales
 y detener Mobile. Si se interrumpe, `retryRestore()` completa el cierre pendiente.
@@ -195,3 +191,7 @@ En la verificación de SDK 58, NativeWind 4 usa `react-native-css-interop`, que
 registra `ImageBackground`. React Native avisa de su deprecación. Yarn también
 advierte sobre el campo `engines.pnpm` de `tailwind-variants@3.2.2`. No se
 suprimen estos avisos.
+
+## Respuestas inciertas
+
+Después de despachar una escritura, un corte de red, una respuesta sin identificador válido o un cambio de cuenta requieren conciliación. Se conserva el identificador del intento en la aplicación. Verificá el efecto en el servidor antes de volver a enviar. Las llamadas de lectura estándar mantienen su política de reintentos. Los métodos personalizados se tratan como posibles escrituras.

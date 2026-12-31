@@ -56,9 +56,13 @@ export class Login extends Feature<CommandLogin, OdooSession> {
           (previous.server && previous.server !== server.server))
       )
         throw new DomainValidationError(
-          "Cierra la sesión anterior antes de cambiar de cuenta.",
+          "Este dispositivo conserva datos de otra cuenta. Ingresa con la cuenta original.",
         );
       const profile = await this.profiles.getProfile(uid, this.odoo);
+      if (previous?.companyId && previous.companyId !== profile.company_id[0])
+        throw new DomainValidationError(
+          "Los datos locales pertenecen a otra empresa.",
+        );
       this.odoo.setUserContext(
         profile.company_id[0],
         profile.company_ids,

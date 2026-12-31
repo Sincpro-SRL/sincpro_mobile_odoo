@@ -124,7 +124,7 @@ test("a partial logout never leaves a protected session on screen", async (t) =>
   assert.equal(fixture.state.restoration, "failed");
   assert.ok(fixture.state.authError);
 });
-test("a standalone profile asks before discarding offline work without an extra provider", async (t) => {
+test("a standalone profile asks before signing out without losing offline work without an extra provider", async (t) => {
   let accept = false;
   let calls = 0;
   const load = createSourceLoader({
@@ -144,7 +144,7 @@ test("a standalone profile asks before discarding offline work without an extra 
     },
     "@sincpro/mobile-ui/Dialog": {
       requestConfirmation: async (options) => {
-        assert.equal(options.destructive, true);
+        assert.equal(options.destructive, false);
         assert.match(options.message, /sin enviar/);
         return accept;
       },

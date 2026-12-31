@@ -30,6 +30,7 @@ export class RestoreSession extends Feature<
     this.odoo.cleanCredentials();
     if (
       !session ||
+      session.signedOut ||
       session.server !== server.server ||
       session.db !== server.database
     )

@@ -30,7 +30,7 @@ export class SaveServer extends Feature<CommandSaveServer, void> {
         (session.server && session.server !== server.server))
     )
       throw new DomainUserError(
-        "Cierra la sesión antes de cambiar de servidor.",
+        "El dispositivo conserva datos asociados al servidor actual.",
       );
     await this.servers.update(server);
     this.odoo.setServer(server);

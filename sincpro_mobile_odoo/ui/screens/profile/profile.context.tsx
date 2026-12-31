@@ -41,10 +41,10 @@ export function ProfileProvider({ children }: ProfileProviderProps) {
     const confirmed = await requestConfirmation({
       title: "Cerrar sesión",
       message:
-        "Se borrarán los datos locales, incluidos los cambios sin enviar. Sincroniza antes de cerrar sesión. ¿Quieres continuar?",
+        "Los cambios sin enviar se conservarán en este dispositivo. Para continuar, vuelve a ingresar con la misma cuenta. ¿Cerrar sesión?",
       confirmText: "Cerrar sesión",
       cancelText: "Cancelar",
-      destructive: true,
+      destructive: false,
     });
     if (confirmed) await logout();
   }, [logout]);

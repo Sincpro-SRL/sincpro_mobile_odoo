@@ -10,7 +10,7 @@ export class CommandLogout extends Command<void> {}
 
 /**
  * Signs the person out:
- * 1. The app's session ends: its queue and crons stop and the local data is cleaned; the server
+ * 1. The app's session ends: session work stops and the local data stays with its owner. The server
  *    configuration is kept.
  * Final: `OdooLoggedOutEvent` tells the app — and the handler repeats the cleanup idempotently
  *    (`OnOdooLoggedOut` executes `CommandForgetOdooUser`).
@@ -20,7 +20,7 @@ export class Logout extends Feature<CommandLogout, void> {
   async execute(): Promise<void> {
     this.odoo.cleanCredentials();
     const session = await this.sessions.findById(OdooSession.UUID);
-    if (!session) {
+    if (!session || session.signedOut) {
       await this.credentials.clear();
       return;
     }
@@ -41,7 +41,7 @@ export class Logout extends Feature<CommandLogout, void> {
       failures.push(error);
     }
     try {
-      await this.appSession.unauthenticateSession();
+      await this.appSession.unauthenticateSession(false);
     } catch (error) {
       failures.push(error);
     }
@@ -51,6 +51,9 @@ export class Logout extends Feature<CommandLogout, void> {
         failures,
         "No se pudo completar el cierre de sesión.",
       );
+    session.signedOut = true;
+    session.logoutPending = false;
+    await this.sessions.save(session);
     const { uid } = session;
     await this.publisher.publish(newEvent(OdooLoggedOutEvent, { uid }));
     this.logger.info("Signed out of Odoo", { uid });

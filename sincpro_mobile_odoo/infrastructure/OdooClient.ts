@@ -18,6 +18,7 @@ import {
   DomainNetworkError,
   DomainUserError,
   DomainValidationError,
+  InvalidOperationResponse,
   RepeatableFailure,
 } from "@sincpro/mobile/exceptions";
 import { errorAttributes } from "@sincpro/mobile/infrastructure/logger";
@@ -37,6 +38,7 @@ import {
 type FailureKind = NonNullable<DeclaredFailure["failureKind"]>;
 
 export class OdooUnconfirmedResponse extends DomainBackendError {
+  static readonly reason = InvalidOperationResponse.reason;
   get failureKind(): FailureKind {
     return "unknown_outcome";
   }
@@ -427,6 +429,8 @@ export class OdooClient {
     });
   }
 
+  private static nextRequestId = 0;
+
   private async jsonRpc<T>(
     method: string,
     params: JsonRpcParams,
@@ -441,16 +445,29 @@ export class OdooClient {
       jsonrpc: "2.0",
       method,
       params,
-      id: Date.now(),
+      id: ++OdooClient.nextRequestId,
     };
 
     const axiosInstance = this.createFreshAxiosInstance();
+    const modelCall =
+      params.service === "object" && params.method === "execute_kw";
+    const write =
+      modelCall &&
+      ![
+        "read",
+        "search",
+        "search_count",
+        "search_read",
+        "web_search_read",
+      ].includes(String(params.args[4]));
     const data = await odooCircuit.call(async () => {
       this.requireIdentity(identity);
       signal?.throwIfAborted();
       try {
         return (await axiosInstance.post<JsonRpcResponse<T>>("", payload)).data;
       } catch (error: unknown) {
+        // A transport failure after dispatch cannot tell whether Odoo committed.
+        if (write) throw new OdooUnconfirmedResponse();
         await this.handleTransportError(error, OdooClient.REQUEST_TIMEOUT_MS);
         loggerAdapter.warn(
           "Odoo JSON-RPC request failed",
@@ -459,9 +476,18 @@ export class OdooClient {
         throw error;
       }
     });
+    if (write && identity !== this.identity)
+      throw new OdooUnconfirmedResponse();
     this.requireIdentity(identity);
     if (
       !data ||
+      (write &&
+        (data.id !== payload.id ||
+          data.jsonrpc !== "2.0" ||
+          (Object.hasOwn(data, "error") &&
+            (Object.hasOwn(data, "result") ||
+              !data.error ||
+              typeof data.error.code !== "number")))) ||
       typeof data !== "object" ||
       (data.id !== undefined && data.id !== payload.id) ||
       (!data.error &&
