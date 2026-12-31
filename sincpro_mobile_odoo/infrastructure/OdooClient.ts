@@ -464,7 +464,9 @@ export class OdooClient {
       !data ||
       typeof data !== "object" ||
       (data.id !== undefined && data.id !== payload.id) ||
-      (!data.error && !Object.hasOwn(data, "result"))
+      (!data.error &&
+        !Object.hasOwn(data, "result") &&
+        (data.jsonrpc !== "2.0" || data.id !== payload.id))
     )
       throw new OdooUnconfirmedResponse();
     if (data.error) {

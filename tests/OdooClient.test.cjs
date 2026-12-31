@@ -598,3 +598,16 @@ test("a Feature injects the model client directly and never retries an unconfirm
   }
   assert.equal(transport.mock.callCount(), 5);
 });
+
+test("a matching Odoo JSON-RPC response can omit the result for None", async () => {
+  const { client, transport } = setup();
+  await client.authenticate();
+  transport.mock.mockImplementationOnce(async (_, payload) => ({
+    data: { jsonrpc: "2.0", id: payload.id },
+  }));
+  assert.equal(
+    await client.callModel("stock.picking", "confirm_from_device", [[7]]),
+    undefined,
+  );
+  assert.equal(transport.mock.callCount(), 2);
+});
