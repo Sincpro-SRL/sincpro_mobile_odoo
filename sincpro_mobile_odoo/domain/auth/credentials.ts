@@ -4,7 +4,7 @@ import type { OdooSession } from "./auth";
 
 export type CredentialIdentity = Pick<
   OdooSession,
-  "user" | "server" | "uid" | "db"
+  "user" | "server" | "uid" | "db" | "companyId"
 >;
 export interface SessionCredentials {
   save(identity: CredentialIdentity, password: string): Promise<void>;

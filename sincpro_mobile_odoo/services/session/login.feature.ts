@@ -59,7 +59,12 @@ export class Login extends Feature<CommandLogin, OdooSession> {
           "Este dispositivo conserva datos de otra cuenta. Ingresa con la cuenta original.",
         );
       const profile = await this.profiles.getProfile(uid, this.odoo);
-      if (previous?.companyId && previous.companyId !== profile.company_id[0])
+      if (
+        previous &&
+        (!Number.isSafeInteger(previous.companyId) ||
+          previous.companyId <= 0 ||
+          previous.companyId !== profile.company_id[0])
+      )
         throw new DomainValidationError(
           "Los datos locales pertenecen a otra empresa.",
         );

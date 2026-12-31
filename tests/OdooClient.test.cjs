@@ -655,3 +655,19 @@ test("concurrent writes use distinct request ids even during the same clock tick
   );
   assert.equal(new Set(ids).size, 2);
 });
+
+test("malformed login and reads never require write reconciliation", async () => {
+  const { client, transport } = setup();
+  const rejectRead = (error) => {
+    assert.equal(framework.failureOf(error).kind, "unavailable");
+    return true;
+  };
+  transport.mock.mockImplementationOnce(async () => ({ data: {} }));
+  await assert.rejects(client.authenticate(), rejectRead);
+  await client.authenticate();
+  transport.mock.mockImplementationOnce(async () => ({ data: {} }));
+  await assert.rejects(
+    client.callModel("res.partner", "read", [[1]]),
+    rejectRead,
+  );
+});

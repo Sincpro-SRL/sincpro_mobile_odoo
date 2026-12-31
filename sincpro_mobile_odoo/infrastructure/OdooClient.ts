@@ -493,8 +493,10 @@ export class OdooClient {
       (!data.error &&
         !Object.hasOwn(data, "result") &&
         (data.jsonrpc !== "2.0" || data.id !== payload.id))
-    )
-      throw new OdooUnconfirmedResponse();
+    ) {
+      if (write) throw new OdooUnconfirmedResponse();
+      throw new RepeatableFailure("Respuesta de lectura de Odoo inválida.");
+    }
     if (data.error) {
       // Never the payload: it carries the password.
       loggerAdapter.warn("Odoo answered an error", {

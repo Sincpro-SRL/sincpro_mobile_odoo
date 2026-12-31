@@ -310,7 +310,7 @@ test("a retained local account blocks server replacement and deletion", async ()
 });
 test("a failed activation preserves the offline owner and clears credentials even when shutdown fails", async () => {
   const odoo = odooWith({
-    keptSession: { uid: 7, db: "db", user: "ana@example.com" },
+    keptSession: { uid: 7, db: "db", user: "ana@example.com", companyId: 1 },
   });
   const { CommandLogin } = odoo.load(
     "sincpro_mobile_odoo/services/session/login.feature.ts",
@@ -548,4 +548,37 @@ test("logout preserves pending work and binds the installation to its original c
   );
   assert.ok(!odoo.calls.includes("authenticated"));
   assert.ok(!odoo.calls.includes("restored"));
+});
+
+test("a retained profile without a verified company cannot start another company's queue", async () => {
+  for (const companyId of [0, undefined]) {
+    const odoo = odooWith({
+      keptSession: {
+        uid: 7,
+        db: "db",
+        server: "https://odoo.example.com",
+        user: "ana@example.com",
+        companyId,
+        companyIds: [1],
+      },
+    });
+    const { CommandRestoreSession } = odoo.load(
+      "sincpro_mobile_odoo/services/session/restore_session.feature.ts",
+    );
+    const { CommandLogin } = odoo.load(
+      "sincpro_mobile_odoo/services/session/login.feature.ts",
+    );
+    assert.equal(
+      await odoo.odooBoundedContext.execute(new CommandRestoreSession()),
+      null,
+    );
+    await assert.rejects(
+      odoo.odooBoundedContext.execute(
+        new CommandLogin("ana@example.com", "s3cret"),
+      ),
+      /empresa/,
+    );
+    assert.ok(!odoo.calls.includes("restored"));
+    assert.ok(!odoo.calls.includes("authenticated"));
+  }
 });

@@ -31,6 +31,10 @@ export class RestoreSession extends Feature<
     if (
       !session ||
       session.signedOut ||
+      !Number.isSafeInteger(session.companyId) ||
+      session.companyId <= 0 ||
+      !Array.isArray(session.companyIds) ||
+      !session.companyIds.includes(session.companyId) ||
       session.server !== server.server ||
       session.db !== server.database
     )

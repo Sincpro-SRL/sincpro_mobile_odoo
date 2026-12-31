@@ -4,16 +4,16 @@ import * as SecureStore from "expo-secure-store";
 const key = "sincpro.odoo.session.v1";
 
 export const sessionCredentials: SessionCredentials = {
-  async save({ server, db, uid, user }, password) {
+  async save({ server, db, uid, companyId, user }, password) {
     await SecureStore.setItemAsync(
       key,
-      JSON.stringify({ server, db, uid, user, password }),
+      JSON.stringify({ server, db, uid, companyId, user, password }),
       {
         keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
       },
     );
   },
-  async read({ server, db, uid, user }) {
+  async read({ server, db, uid, companyId, user }) {
     const raw = await SecureStore.getItemAsync(key);
     if (!raw) return null;
     let stored: unknown;
@@ -32,6 +32,8 @@ export const sessionCredentials: SessionCredentials = {
       stored.db !== db ||
       !("uid" in stored) ||
       stored.uid !== uid ||
+      !("companyId" in stored) ||
+      stored.companyId !== companyId ||
       !("user" in stored) ||
       stored.user !== user ||
       !("password" in stored) ||

@@ -57,6 +57,7 @@ test("the native credential is bound to the original server, database, uid and a
     server: "https://example.invalid",
     db: "db",
     uid: 1,
+    companyId: 5,
     user: "ana",
   };
   await sessionCredentials.save(identity, "secret");
@@ -65,6 +66,7 @@ test("the native credential is bound to the original server, database, uid and a
     { server: "https://other.invalid" },
     { db: "other" },
     { uid: 2 },
+    { companyId: 6 },
     { user: "other" },
   ])
     assert.equal(

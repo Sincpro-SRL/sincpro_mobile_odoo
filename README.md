@@ -195,3 +195,5 @@ suprimen estos avisos.
 ## Respuestas inciertas
 
 Después de despachar una escritura, un corte de red, una respuesta sin identificador válido o un cambio de cuenta requieren conciliación. Se conserva el identificador del intento en la aplicación. Verificá el efecto en el servidor antes de volver a enviar. Las llamadas de lectura estándar mantienen su política de reintentos. Los métodos personalizados se tratan como posibles escrituras.
+
+La credencial de dispositivo queda asociada también a la empresa principal. Tras actualizar, una credencial anterior sin empresa exige volver a iniciar sesión. Si el perfil local carece de una empresa válida, recuperá y verificá la titularidad de sus datos antes de habilitar una nueva sesión.
